@@ -182,7 +182,7 @@ public class RealmsServiceTests
         var state = new AppStateStore(f.Paths);
         state.Update(s => s with { InstalledVersion = "1.26.65.1" });
         var backups = new BackupService(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), f.Paths, options, TimeProvider.System, NullLogger<BackupService>.Instance);
-        var worlds = new WorldService(f.Supervisor, backups, f.Paths, TimeProvider.System, NullLogger<WorldService>.Instance);
+        var worlds = new WorldService(f.Supervisor, backups, f.Paths, f.State, TimeProvider.System, NullLogger<WorldService>.Instance);
         var fake = new FakeMicrosoft();
         var realms = new RealmsService(new HttpClient(fake), options, state, worlds, TimeProvider.System,
             protection ?? new EphemeralDataProtectionProvider(), NullLogger<RealmsService>.Instance);

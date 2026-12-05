@@ -63,6 +63,8 @@ public static class DependencyInjection
         services.AddHostedService(sp => sp.GetRequiredService<Access.AccessService>());
         services.AddSingleton<Game.GameControlService>();
         services.AddSingleton<Worlds.WorldService>();
+        services.AddSingleton<Worlds.StructureService>();
+        services.AddHostedService<Worlds.TestWorldRules>();
         services.AddSingleton<Audit.AuditLog>();
         // Un único Notifier (lleva la memoria de qué se avisó hace poco), con su HttpClient de la fábrica.
         services.AddHttpClient(Notifications.Notifier.HttpClientName, c =>

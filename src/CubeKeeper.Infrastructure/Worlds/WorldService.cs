@@ -6,11 +6,15 @@ using CubeKeeper.Core.Server;
 using CubeKeeper.Core.Worlds;
 using CubeKeeper.Infrastructure.Backups;
 using CubeKeeper.Infrastructure.Configuration;
+using CubeKeeper.Infrastructure.State;
 using Microsoft.Extensions.Logging;
 
 namespace CubeKeeper.Infrastructure.Worlds;
 
-public sealed record WorldInfo(string Name, string? DisplayName, long Size, DateTimeOffset LastModified, bool IsActive);
+public sealed record WorldInfo(string Name, string? DisplayName, long Size, DateTimeOffset LastModified, bool IsActive)
+{
+    public bool IsTestWorld => Name == WorldService.TestWorldName;
+}
 
 public sealed record NewWorldOptions(string Name, string? Seed, string GameMode, string Difficulty);
 
@@ -19,9 +23,42 @@ public sealed class WorldService(
     IServerController server,
     BackupService backups,
     DataPaths paths,
+    AppStateStore state,
     TimeProvider time,
     ILogger<WorldService> logger)
 {
+    /// <summary>Carpeta del mundo de pruebas (plano, creativo, con trucos y sin ciclo de día ni de tiempo).</summary>
+    public const string TestWorldName = "CubeKeeper pruebas";
+
+    /// <summary>Lo que se pone en server.properties al entrar en el mundo de pruebas.</summary>
+    internal static readonly IReadOnlyDictionary<string, string> TestWorldProperties = new Dictionary<string, string>
+    {
+        ["level-name"] = TestWorldName,
+        ["level-type"] = "FLAT",
+        ["level-seed"] = "",
+        ["gamemode"] = "creative",
+        ["force-gamemode"] = "true",
+        ["difficulty"] = "peaceful",
+        ["allow-cheats"] = "true",
+    };
+
+    /// <summary>
+    /// Reglas que se aplican cada vez que arranca el mundo de pruebas: siempre de día, sin lluvia, sin monstruos y
+    /// sin perder nada. Las coordenadas a la vista ayudan a medir.
+    /// </summary>
+    public static readonly IReadOnlyList<string> TestWorldCommands =
+    [
+        "gamerule dodaylightcycle false",
+        "gamerule doweathercycle false",
+        "gamerule domobspawning false",
+        "gamerule keepinventory true",
+        "gamerule showcoordinates true",
+        "gamerule dofiretick false",
+        "gamerule mobgriefing false",
+        "time set noon",
+        "weather clear",
+    ];
+
     /// <summary>Tamaño máximo de un .mcworld importado (descomprimido se comprueba aparte).</summary>
     public const long MaxImportBytes = 2L * 1024 * 1024 * 1024;
 
@@ -77,6 +114,51 @@ public sealed class WorldService(
             }
             await ChangeActiveAsync(doc => doc.Set("level-name", name), ct).ConfigureAwait(false);
             logger.LogInformation("Mundo activo: {World}", name);
+        }
+        finally
+        {
+            _gate.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Se está usando el mundo de pruebas (y a qué mundo se volverá).</summary>
+    public TestWorldSession? TestWorld => state.Current.TestWorld;
+
+    /// <summary>
+    /// Pasa al mundo de pruebas (lo crea plano la primera vez): copia del mundo actual, ajustes de pruebas y reinicio.
+    /// Los ajustes que se cambian se guardan para dejarlos igual al volver.
+    /// </summary>
+    public async Task EnterTestWorldAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var current = await backups.GetWorldNameAsync(ct).ConfigureAwait(false);
+            if (current == TestWorldName || state.Current.TestWorld is not null)
+            {
+                throw new InvalidOperationException("Ya estás en el mundo de pruebas.");
+            }
+            await ChangeActiveAsync(doc => { }, ct, enterTest: current).ConfigureAwait(false);
+            logger.LogInformation("Mundo de pruebas en uso (se volverá a {World})", current);
+        }
+        finally
+        {
+            _gate.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>Vuelve del mundo de pruebas al mundo de antes, con sus ajustes. El mundo de pruebas se conserva.</summary>
+    public async Task LeaveTestWorldAsync(CancellationToken ct = default)
+    {
+        await _gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var session = state.Current.TestWorld ?? throw new InvalidOperationException("No estás en el mundo de pruebas.");
+            // El mundo de antes puede no existir aún (si nunca llegó a arrancar): se vuelve igual a su level-name.
+            await ChangeActiveAsync(doc => doc.Set("level-name", session.ReturnWorld), ct).ConfigureAwait(false);
+            logger.LogInformation("Vuelta del mundo de pruebas a {World}", session.ReturnWorld);
         }
         finally
         {
@@ -244,8 +326,11 @@ public sealed class WorldService(
         }
     }
 
-    /// <summary>Copia del mundo activo, cambio en server.properties y reinicio si estaba en marcha.</summary>
-    private async Task ChangeActiveAsync(Action<ServerPropertiesDocument> change, CancellationToken ct)
+    /// <summary>
+    /// Copia del mundo activo, cambio en server.properties y reinicio si estaba en marcha. Al salir del mundo de pruebas
+    /// (a cualquier mundo) se devuelven los ajustes que tenía antes; con <paramref name="enterTest"/> se entra en él.
+    /// </summary>
+    private async Task ChangeActiveAsync(Action<ServerPropertiesDocument> change, CancellationToken ct, string? enterTest = null)
     {
         var current = await backups.GetWorldNameAsync(ct).ConfigureAwait(false);
         if (Directory.Exists(backups.WorldDirectory(current)))
@@ -259,13 +344,44 @@ public sealed class WorldService(
             await server.StopAsync(ct).ConfigureAwait(false);
         }
         var doc = await ServerPropertiesDocument.LoadAsync(paths.ServerProperties, ct).ConfigureAwait(false);
+        TestWorldSession? session = null;
+        if (enterTest is not null)
+        {
+            var saved = TestWorldProperties.Keys.ToDictionary(k => k, k => doc.Get(k) ?? DefaultFor(k), StringComparer.Ordinal);
+            session = new TestWorldSession(enterTest, saved, time.GetUtcNow());
+            foreach (var (key, value) in TestWorldProperties)
+            {
+                doc.Set(key, value);
+            }
+        }
+        else if (state.Current.TestWorld is { } leaving)
+        {
+            foreach (var (key, value) in leaving.SavedProperties)
+            {
+                doc.Set(key, value);
+            }
+        }
         change(doc);
         await doc.SaveAsync(paths.ServerProperties, ct).ConfigureAwait(false);
+        if (session is not null || state.Current.TestWorld is not null)
+        {
+            state.Update(s => s with { TestWorld = session });
+        }
         if (wasRunning)
         {
             await server.StartAsync(ct).ConfigureAwait(false);
         }
     }
+
+    /// <summary>Valor de BDS cuando la clave no está en server.properties.</summary>
+    private static string DefaultFor(string key) => key switch
+    {
+        "level-type" => "DEFAULT",
+        "gamemode" => "survival",
+        "difficulty" => "easy",
+        "force-gamemode" or "allow-cheats" => "false",
+        _ => string.Empty,
+    };
 
     private static void Validate(string name)
     {

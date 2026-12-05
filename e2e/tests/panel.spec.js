@@ -263,3 +263,54 @@ test('abrir el panel desde fuera (app de Android, enlace) mantiene la sesión y 
   await expect(page).toHaveURL(/\/jugadores$/);
   await ctx.close();
 });
+
+// .mcstructure mínimo (NBT little-endian): 3×2×4 con un bloque de piedra.
+function mcstructure() {
+  const parts = [];
+  const b = (v) => parts.push(Buffer.from([v]));
+  const i = (v) => { const x = Buffer.alloc(4); x.writeInt32LE(v); parts.push(x); };
+  const s = (v) => { const t = Buffer.from(v, 'utf8'); const l = Buffer.alloc(2); l.writeUInt16LE(t.length); parts.push(l, t); };
+  b(10); s('');
+  b(3); s('format_version'); i(1);
+  b(9); s('size'); b(3); i(3); i(3); i(2); i(4);
+  b(10); s('structure'); b(9); s('block_indices'); b(0); i(0); b(0);
+  b(0);
+  return Buffer.concat(parts);
+}
+
+test('Mundos: ir al mundo de pruebas y volver, y subir, descargar y quitar una estructura', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/mundos');
+  await interactive(page);
+
+  const vuelta = await page.locator('tbody tr:has(.badge-ok) strong').first().textContent();
+  await page.click('button:has-text("Ir al mundo de pruebas")');
+  await expect(page.locator('.alert-ok')).toContainText('Mundo de pruebas preparado');
+  await expect(page.locator('tbody tr', { hasText: 'CubeKeeper pruebas' }).locator('.badge-ok')).toBeVisible();
+  await page.click(`button:has-text("Volver a «${vuelta}»")`);
+  await expect(page.locator('.alert-ok')).toContainText(`De vuelta en «${vuelta}»`);
+  await expect(page.locator('button:has-text("Ir al mundo de pruebas")')).toBeVisible();
+
+  const mundo = await page.locator('section.card:has(h2:has-text("Estructuras")) select').first().inputValue();
+  await page.setInputFiles('section.card:has(h2:has-text("Estructuras")) input[type=file]',
+    { name: 'Granja de Lucía.mcstructure', mimeType: 'application/octet-stream', buffer: mcstructure() });
+  await expect(page.locator('section.card:has(h2:has-text("Estructuras")) label:has-text("Nombre en el juego") input')).toHaveValue('granja_de_lucia');
+  await page.click('section.card:has(h2:has-text("Estructuras")) button:has-text("Subir")');
+  await expect(page.locator('.alert-ok')).toContainText(`Estructura subida a «${mundo}» como cubekeeper:granja_de_lucia`);
+
+  const fila = page.locator('tbody tr', { hasText: 'cubekeeper:granja_de_lucia' });
+  await expect(fila).toContainText('3×2×4');
+  const href = await fila.locator('a:has-text("Descargar")').getAttribute('href');
+  const res = await page.request.get(href);
+  expect(res.status()).toBe(200);
+  expect(Buffer.compare(await res.body(), mcstructure())).toBe(0);
+
+  await fila.locator('button:has-text("Llevar a otro mundo…")').click();
+  await expect(fila.locator('input')).toHaveValue('granja_de_lucia');
+  await fila.locator('button:has-text("Cancelar")').click();
+  await fila.locator('button:has-text("Quitar")').click();
+  await expect(page.locator('tbody tr', { hasText: 'cubekeeper:granja_de_lucia' })).toHaveCount(0);
+
+  await page.goto('/auditoria');
+  await expect(page.getByText('Subió una estructura').first()).toBeVisible();
+});

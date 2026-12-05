@@ -18,7 +18,7 @@ public class WorldAndAddonServiceTests
     {
         var options = Options.Create(new CubeKeeperOptions { DataPath = f.Root });
         var backups = new BackupService(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), f.Paths, options, TimeProvider.System, NullLogger<BackupService>.Instance);
-        return (new WorldService(f.Supervisor, backups, f.Paths, TimeProvider.System, NullLogger<WorldService>.Instance),
+        return (new WorldService(f.Supervisor, backups, f.Paths, f.State, TimeProvider.System, NullLogger<WorldService>.Instance),
                 new AddonService(backups, f.Paths, NullLogger<AddonService>.Instance),
                 backups);
     }

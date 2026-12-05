@@ -13,6 +13,9 @@
     <Using Include="Xunit" />
   </ItemGroup>
   <ItemGroup>
+    <None Include="..\CubeKeeper.Core.Tests\Fixtures\**\*" LinkBase="Fixtures" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\CubeKeeper.Core\CubeKeeper.Core.csproj" />
     <ProjectReference Include="..\..\src\CubeKeeper.Infrastructure\CubeKeeper.Infrastructure.csproj" />
     <ProjectReference Include="..\FakeBedrockServer\FakeBedrockServer.csproj" ReferenceOutputAssembly="false" />

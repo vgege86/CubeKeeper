@@ -52,7 +52,13 @@ public sealed record AppState
 
     /// <summary>Cuenta de Microsoft conectada para descargar mundos de Realms (secretos cifrados).</summary>
     public RealmsSession? Realms { get; init; }
+
+    /// <summary>Mientras se usa el mundo de pruebas: a qué mundo volver y sus ajustes, para dejarlos como estaban.</summary>
+    public TestWorldSession? TestWorld { get; init; }
 }
+
+/// <summary>Ajustes de server.properties que cambia el mundo de pruebas, con el valor que tenían antes.</summary>
+public sealed record TestWorldSession(string ReturnWorld, Dictionary<string, string> SavedProperties, DateTimeOffset Since);
 
 /// <summary>Ajustes de ntfy desde el formulario. El token va cifrado con Data Protection.</summary>
 public sealed record NtfySettings(string Url, string? Topic, string? ProtectedToken, string? PanelUrl);
