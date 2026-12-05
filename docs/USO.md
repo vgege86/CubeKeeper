@@ -189,8 +189,9 @@ Con la app **ntfy**:
 
 1. **Avisos** → «Generar» un tema difícil de adivinar, escribe la dirección del panel y **Guardar**.
 2. En la app ntfy, suscríbete a ese tema.
-3. (Opcional) Si tienes BedrockConnect en casa, escribe su versión en la tarjeta **BedrockConnect**: te avisará cuando
-   salga otra, junto con las versiones nuevas de BDS.
+3. (Opcional) Escribe la versión de **MCXboxBroadcast** (un número, por ejemplo 166) y, si lo tienes de respaldo, la
+   de **BedrockConnect**: te avisará cuando salga otra, junto con las versiones nuevas de BDS. MCXboxBroadcast no deja
+   ver qué versión corre: al actualizarlo, pulsa **Comprobar ahora** y **Ya la he actualizado**.
 4. Elige qué avisos quieres: solicitudes de acceso, caídas, copias fallidas, actualizaciones, versiones nuevas de BDS,
    fallos de mantenimiento (mapa nocturno, segundo destino de copias, cuenta de Realms) y entradas y salidas.
 

@@ -79,6 +79,14 @@ public static class DependencyInjection
         services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Notifications.BedrockConnectWatcher>(sp,
             sp.GetRequiredService<IHttpClientFactory>().CreateClient(Notifications.BedrockConnectWatcher.HttpClientName)));
         services.AddHostedService(sp => sp.GetRequiredService<Notifications.BedrockConnectWatcher>());
+        services.AddHttpClient(Notifications.McxboxBroadcastWatcher.HttpClientName, c =>
+        {
+            c.DefaultRequestHeaders.UserAgent.ParseAdd(userAgent);
+            c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
+        });
+        services.AddSingleton(sp => ActivatorUtilities.CreateInstance<Notifications.McxboxBroadcastWatcher>(sp,
+            sp.GetRequiredService<IHttpClientFactory>().CreateClient(Notifications.McxboxBroadcastWatcher.HttpClientName)));
+        services.AddHostedService(sp => sp.GetRequiredService<Notifications.McxboxBroadcastWatcher>());
         services.AddHttpClient(Maps.MapService.HttpClientName, c =>
         {
             c.Timeout = TimeSpan.FromMinutes(10);

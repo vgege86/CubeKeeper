@@ -64,6 +64,7 @@ http.createServer((req, res) => {
       res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': data.length });
       return res.end(data);
     }
+    if (path === '/github/mcxbox/latest') return send({ tag_name: '167', prerelease: false, published_at: '2026-11-30T10:00:00Z' });
     if (path === '/hub/tags') return send({ results: [{ name: 'latest' }, { name: '1.73.0' }, { name: '1.72.1' }] });
     if (path === '/worlds') return send({ servers: [
       { id: 42, name: 'Casa', owner: '', ownerUUID: '1', state: 'OPEN', activeSlot: 3, expired: false },

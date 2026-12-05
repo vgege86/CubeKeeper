@@ -31,6 +31,14 @@ public sealed class CubeKeeperOptions
     public StorageOptions Storage { get; set; } = new();
 
     public BedrockConnectOptions BedrockConnect { get; set; } = new();
+
+    public McxboxBroadcastOptions McxboxBroadcast { get; set; } = new();
+}
+
+public sealed class McxboxBroadcastOptions
+{
+    /// <summary>Última versión publicada en GitHub (la imagen de Docker solo tiene «latest»; las versiones van numeradas).</summary>
+    public string LatestReleaseUrl { get; set; } = "https://api.github.com/repos/MCXboxBroadcast/Broadcaster/releases/latest";
 }
 
 public sealed class BedrockConnectOptions

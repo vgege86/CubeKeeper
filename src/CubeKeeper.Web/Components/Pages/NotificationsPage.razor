@@ -6,6 +6,7 @@
 @using CubeKeeper.Infrastructure.Notifications
 @inject Notifier Notifier
 @inject BedrockConnectWatcher BedrockConnect
+@inject McxboxBroadcastWatcher Mcxbox
 @inject TimeProvider Time
 
 <PageTitle>Avisos · CubeKeeper</PageTitle>
@@ -85,9 +86,39 @@
     </section>
 
     <section class="card">
+        <h2>MCXboxBroadcast</h2>
+        <p class="muted small">
+            Si usas MCXboxBroadcast para que la Xbox vea el servidor en Amigos, escribe su versión y CubeKeeper avisará con
+            «Versión nueva de BDS» cuando salga otra (suele hacer falta tras una actualización de la Xbox). Su imagen solo se
+            llama «latest», así que CubeKeeper no puede ver cuál tienes: si acabas de instalarla o actualizarla, pulsa
+            <strong>Comprobar ahora</strong> y luego <strong>Ya la he actualizado</strong>. Vacío = no se vigila.
+        </p>
+        <div class="form-row">
+            <label>Versión que tienes <input @bind="_mxVersion" placeholder="166" inputmode="numeric" /></label>
+        </div>
+        <div class="actions">
+            <button class="btn" disabled="@_busy" @onclick="SaveMcxboxAsync">Guardar</button>
+            <button class="btn btn-ghost" disabled="@_busy" @onclick="CheckMcxboxAsync">Comprobar ahora</button>
+            @if (Mcxbox.Watch.NewestSeen is { } mxNewest && Mcxbox.Watch.InstalledVersion != mxNewest)
+            {
+                <button class="btn btn-ghost" disabled="@_busy" @onclick="MarkMcxboxUpdatedAsync">Ya la he actualizado (@mxNewest)</button>
+            }
+        </div>
+        @if (Mcxbox.Watch.NewestSeen is { } mxSeen)
+        {
+            <p class="small">
+                Última publicada: <strong>@mxSeen</strong>
+                @if (Mcxbox.Watch.NewestPublishedAt is { } pub) {<span class="muted"> del @pub.ToLocalTime().ToString("d MMM yyyy", System.Globalization.CultureInfo.GetCultureInfo("es-ES"))</span>}
+                @if (Mcxbox.Watch.CheckedAt is { } mxAt) {<span class="muted"> · comprobado @CubeKeeper.Web.Formatting.Format.When(mxAt, Time)</span>}
+                @if (Mcxbox.Watch.InstalledVersion is { } mxHave && mxHave >= mxSeen) {<span class="badge badge-ok small-badge">al día</span>}
+            </p>
+        }
+    </section>
+
+    <section class="card">
         <h2>BedrockConnect</h2>
         <p class="muted small">
-            Si tienes BedrockConnect en casa para la Xbox, escribe su versión (la de la línea <code>image:</code> de su app, por
+            Si tienes BedrockConnect en casa para la Xbox (aunque sea de respaldo), escribe su versión (la de la línea <code>image:</code> de su app, por
             ejemplo 1.72.1) y CubeKeeper avisará con «Versión nueva de BDS» cuando salga otra. Vacío = no se vigila.
         </p>
         <div class="form-row">
@@ -118,6 +149,46 @@
     private bool _clearToken;
     private string _panelUrl = string.Empty;
     private string _bcVersion = string.Empty;
+    private string _mxVersion = string.Empty;
+
+    private async Task SaveMcxboxAsync()
+    {
+        if (Mcxbox.SetInstalledVersion(_mxVersion) is { } error)
+        {
+            _message = error;
+            _messageIsError = true;
+            return;
+        }
+        await AuditAsync("notifications.mcxboxbroadcast", _mxVersion);
+        _message = string.IsNullOrWhiteSpace(_mxVersion) ? "MCXboxBroadcast ya no se vigila." : $"Guardado: tienes MCXboxBroadcast {_mxVersion.Trim()}.";
+        _messageIsError = false;
+    }
+
+    private async Task CheckMcxboxAsync()
+    {
+        _busy = true;
+        try
+        {
+            var newest = await Mcxbox.CheckAsync();
+            _message = newest is null ? "No se pudo consultar GitHub." : $"Última versión de MCXboxBroadcast: {newest}.";
+            _messageIsError = newest is null;
+        }
+        finally
+        {
+            _busy = false;
+        }
+    }
+
+    private async Task MarkMcxboxUpdatedAsync()
+    {
+        if (Mcxbox.MarkUpdated() is { } v)
+        {
+            _mxVersion = v.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            await AuditAsync("notifications.mcxboxbroadcast", _mxVersion);
+            _message = $"Guardado: tienes MCXboxBroadcast {v}.";
+            _messageIsError = false;
+        }
+    }
 
     private async Task SaveBedrockConnectAsync()
     {
@@ -155,6 +226,7 @@
         _topic = c.Topic ?? string.Empty;
         _panelUrl = c.PanelUrl ?? string.Empty;
         _bcVersion = BedrockConnect.Watch.InstalledVersion ?? string.Empty;
+        _mxVersion = Mcxbox.Watch.InstalledVersion?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? string.Empty;
     }
 
     private void GenerateTopic() =>

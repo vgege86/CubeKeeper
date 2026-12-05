@@ -50,6 +50,9 @@ public sealed record AppState
     /// <summary>Vigilancia de versiones nuevas de BedrockConnect (si hay uno en casa).</summary>
     public BedrockConnectWatch BedrockConnect { get; init; } = new();
 
+    /// <summary>Vigilancia de versiones nuevas de MCXboxBroadcast (Xbox por Amigos).</summary>
+    public McxboxBroadcastWatch McxboxBroadcast { get; init; } = new();
+
     /// <summary>Cuenta de Microsoft conectada para descargar mundos de Realms (secretos cifrados).</summary>
     public RealmsSession? Realms { get; init; }
 
@@ -96,6 +99,14 @@ public sealed record RestartSettings(
     [property: System.Text.Json.Serialization.JsonPropertyName("SkipIfPlayersOnline")] bool WaitForEmpty = true);
 
 public sealed record BedrockConnectWatch(string? InstalledVersion = null, string? NewestSeen = null, string? LastNotifiedVersion = null, DateTimeOffset? CheckedAt = null);
+
+/// <param name="InstalledVersion">Número de versión que hay en casa (null = no se vigila).</param>
+public sealed record McxboxBroadcastWatch(
+    int? InstalledVersion = null,
+    int? NewestSeen = null,
+    DateTimeOffset? NewestPublishedAt = null,
+    int? LastNotifiedVersion = null,
+    DateTimeOffset? CheckedAt = null);
 
 public sealed record RestartRecord(DateTimeOffset At, bool Restarted, string Message);
 

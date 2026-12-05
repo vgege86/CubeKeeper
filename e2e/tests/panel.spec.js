@@ -223,6 +223,25 @@ test('Avisos vigila la versión de BedrockConnect', async ({ page }) => {
   await expect(card).toContainText('Última publicada: 1.73.0');
 });
 
+test('Avisos vigila la versión de MCXboxBroadcast y se marca como actualizada', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/avisos');
+  await interactive(page);
+  const card = page.locator('section.card:has(h2:has-text("MCXboxBroadcast"))');
+  await card.locator('input').fill('la última');
+  await card.locator('button:has-text("Guardar")').click();
+  await expect(page.locator('.alert-error')).toContainText('es un número');
+  await card.locator('input').fill('166');
+  await card.locator('button:has-text("Guardar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('MCXboxBroadcast 166');
+  await card.locator('button:has-text("Comprobar ahora")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Última versión de MCXboxBroadcast: 167');
+  await expect(card).toContainText('Última publicada: 167');
+  await card.locator('button:has-text("Ya la he actualizado (167)")').click();
+  await expect(card.locator('input')).toHaveValue('167');
+  await expect(card.locator('.badge-ok')).toHaveText('al día');
+});
+
 test('Mi cuenta cierra las demás sesiones y esta sigue abierta', async ({ page }) => {
   await login(page, ADMIN);
   await page.goto('/cuenta');

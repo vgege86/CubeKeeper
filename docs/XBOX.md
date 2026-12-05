@@ -100,7 +100,7 @@ la secundaria como amiga, también lo verán en Amigos. PlayStation y Switch fun
   Amigos, pero la partida tiene que llegar al NAS desde Internet. Sin tocar el router puede funcionar o no, según
   la red de los dos lados (sin probar). Si hace falta, se abriría en el router solo el puerto UDP de la partida
   (`server-udp-ports`, 19140) hacia `192.168.1.21`, con el acceso en **Solo aprobados**. El panel nunca se abre a
-  Internet. Pruébalo antes en casa y, si lo necesitas, lo vemos.
+  Internet. Paso a paso, para amigos de fuera: [AMIGOS.md](AMIGOS.md).
 
 ### Si no funciona
 
@@ -111,7 +111,8 @@ la secundaria como amiga, también lo verán en Amigos. PlayStation y Switch fun
   actualiza la Xbox o instala en el Panel la que tenga la Xbox. Si es *InitialConnection-81* o *-84*,
   MCXboxBroadcast no llega a CubeKeeper: revisa `remote-address` (`192.168.1.21`) y que el servidor esté en marcha.
 - **Tras actualizarse el juego deja de funcionar:** **Apps → mcxboxbroadcast → Update** (o Edit → Save) para bajar
-  la última imagen. El proyecto publica soporte para cada versión nueva en pocos días.
+  la última imagen. El proyecto publica soporte para cada versión nueva en pocos días. En **Avisos → MCXboxBroadcast**
+  puedes poner la versión que tienes y CubeKeeper te avisará cuando salga otra.
 - **Se reinicia sin parar con «Unable to access jarfile»:** el YAML lleva `user: "568:568"`; quítalo (la imagen
   tiene que ir con su usuario `app`, 1001).
 - **Se reinicia sin parar con «Permission denied»** o no guarda la sesión: la carpeta no es de 1001
