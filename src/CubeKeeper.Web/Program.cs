@@ -245,6 +245,22 @@ app.MapGet("/mundos/descargar/{name}", async (string name, CubeKeeper.Infrastruc
     }
 }).RequireAuthorization("Admin");
 
+// Descarga de una estructura de un mundo como .mcstructure.
+app.MapGet("/mundos/estructura", async (string world, string id, CubeKeeper.Infrastructure.Worlds.StructureSource source,
+    CubeKeeper.Infrastructure.Worlds.StructureService structures, CancellationToken ct) =>
+{
+    try
+    {
+        return await structures.ReadAsync(world, id, source, ct) is { } bytes
+            ? Results.File(bytes, "application/octet-stream", $"{CubeKeeper.Core.Worlds.StructureFile.ToName(id)}.mcstructure")
+            : Results.NotFound();
+    }
+    catch (ArgumentException)
+    {
+        return Results.NotFound();
+    }
+}).RequireAuthorization("Admin");
+
 // Archivos del mapa generado (cualquier usuario con sesión).
 var mapContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 app.MapGet("/mapa/ver/{**path}", (string? path, CubeKeeper.Infrastructure.Maps.MapService maps) =>

@@ -58,6 +58,7 @@ module.exports = defineConfig({
         CubeKeeper__Realms__XstsUrl: `${ms}/xsts`,
         CubeKeeper__Realms__Host: ms,
         CubeKeeper__BedrockConnect__TagsUrl: `${ms}/hub/tags`,
+        CubeKeeper__McxboxBroadcast__LatestReleaseUrl: `${ms}/github/mcxbox/latest`,
       },
     },
   ],

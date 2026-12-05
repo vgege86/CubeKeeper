@@ -493,3 +493,6 @@ artifacts/
 e2e/node_modules/
 e2e/test-results/
 e2e/playwright-report/
+
+# Bases de datos LevelDB de ejemplo para las pruebas (sus registros son .log)
+!tests/**/Fixtures/**/*.log

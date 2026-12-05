@@ -152,7 +152,7 @@ public sealed class AddonService(BackupService backups, DataPaths paths, ILogger
         return WorldPacksDocument.Parse(File.Exists(path) ? await File.ReadAllTextAsync(path, ct).ConfigureAwait(false) : null);
     }
 
-    private static async Task UpdatePacksJsonAsync(string world, PackType type, Func<WorldPacksDocument, bool> change, CancellationToken ct)
+    internal static async Task UpdatePacksJsonAsync(string world, PackType type, Func<WorldPacksDocument, bool> change, CancellationToken ct)
     {
         var doc = await LoadPacksJsonAsync(world, type, ct).ConfigureAwait(false);
         if (!change(doc))

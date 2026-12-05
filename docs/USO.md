@@ -101,6 +101,33 @@ cambios se aplican al momento, sin reiniciar.
 Crear, cambiar, importar (`.mcworld`), descargar y borrar mundos. Cambiar o borrar hace antes una copia del mundo
 activo.
 
+### Mundo de pruebas
+
+**Ir al mundo de pruebas** cambia a un mundo plano en creativo (`CubeKeeper pruebas`) para probar construcciones y
+mecanismos sin tocar el de verdad: con trucos, siempre de día, sin lluvia, sin monstruos, sin fuego que se extienda y
+sin perder nada al morir (las reglas se vuelven a aplicar cada vez que arranca). Al entrar se guardan los ajustes del
+mundo de siempre (modo, dificultad, semilla, trucos…) y **Volver a «…»** los deja como estaban. Como cualquier cambio
+de mundo, hace una copia y reinicia el servidor. Lo construido se conserva para la próxima vez; para empezar de cero,
+borra el mundo de pruebas desde la tabla (cuando no esté en uso).
+
+Para usar el bloque de estructuras hace falta ser operador (permiso «Operador» en Acceso).
+
+### Estructuras: llevar una construcción al mundo principal
+
+1. En el mundo de pruebas, rodea la construcción con un **bloque de estructuras** (`/give @s structure_block`) en
+   modo **Guardar**, ponle un nombre (por ejemplo `granja`) y pulsa **Guardar**.
+2. En el panel, sección **Estructuras**: aparece como `mystructure:granja`. **Llevar a otro mundo…** → elige el mundo
+   (por defecto, al que se vuelve) y el nombre → **Llevar**. Se guarda antes una copia de ese mundo.
+3. Vuelve al mundo de siempre (o reinicia, si ya estabas en él): la estructura está en el paquete «Estructuras de
+   CubeKeeper», activado en ese mundo.
+4. En el juego, pon un bloque de estructuras cerca del sitio, modo **Cargar**, nombre `cubekeeper:granja`. Ajusta
+   posición, giro y espejo viendo el contorno, y pulsa **Cargar**. Lo que hubiera en ese hueco se sustituye; si no
+   queda bien, restaura la copia de antes desde **Copias**.
+
+También se pueden **descargar** como `.mcstructure` (para guardarlas o pasarlas a otra persona) y **subir**
+`.mcstructure` bajados de Internet. CubeKeeper solo lee la base de datos del mundo de origen; en el de destino no la
+toca: la estructura se coloca desde el juego.
+
 ## Realms
 
 Para traer un mundo de un Realm:
@@ -117,7 +144,12 @@ actualice CubeKeeper.
 ## Complementos
 
 Instalar `.mcpack` y `.mcaddon` (comportamiento y recursos), activarlos y desactivarlos. Hace falta reiniciar el
-servidor para que se apliquen. Los del Marketplace no se pueden copiar.
+servidor para que se apliquen. Funcionan también en Xbox, móvil y tableta: al entrar, el juego pregunta si descarga
+los paquetes del servidor (hay que decir que sí). Los del Marketplace no se pueden copiar y los mods de Java no sirven.
+
+Dónde encontrarlos gratis: **CurseForge** (sección Minecraft Bedrock; la más segura), **MCPEDL** (mucha publicidad y
+botones de descarga falsos) y **Planet Minecraft**. Baja solo `.mcpack`, `.mcaddon` o `.mcstructure`, nunca `.exe` ni
+`.apk`, y mira que sean para una versión reciente. Si piden «experimentos», puede que no funcionen en el servidor.
 
 ## Ajustes
 
@@ -157,8 +189,9 @@ Con la app **ntfy**:
 
 1. **Avisos** → «Generar» un tema difícil de adivinar, escribe la dirección del panel y **Guardar**.
 2. En la app ntfy, suscríbete a ese tema.
-3. (Opcional) Si tienes BedrockConnect en casa, escribe su versión en la tarjeta **BedrockConnect**: te avisará cuando
-   salga otra, junto con las versiones nuevas de BDS.
+3. (Opcional) Escribe la versión de **MCXboxBroadcast** (un número, por ejemplo 166) y, si lo tienes de respaldo, la
+   de **BedrockConnect**: te avisará cuando salga otra, junto con las versiones nuevas de BDS. MCXboxBroadcast no deja
+   ver qué versión corre: al actualizarlo, pulsa **Comprobar ahora** y **Ya la he actualizado**.
 4. Elige qué avisos quieres: solicitudes de acceso, caídas, copias fallidas, actualizaciones, versiones nuevas de BDS,
    fallos de mantenimiento (mapa nocturno, segundo destino de copias, cuenta de Realms) y entradas y salidas.
 
