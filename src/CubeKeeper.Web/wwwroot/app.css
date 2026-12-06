@@ -355,3 +355,14 @@ a.user:hover { text-decoration: underline; }
 .live-map .target { fill: none; stroke: var(--error); }
 .dim-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
 .dim-tabs .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Biblioteca y vistas previas de estructuras */
+.struct-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 1rem; }
+.struct-card { border: 1px solid var(--border); border-radius: var(--radius); padding: 0.75rem; background: var(--surface); min-width: 0; }
+.struct-card h3 { margin: 0.5rem 0 0.25rem; font-size: 1rem; overflow-wrap: anywhere; }
+.struct-card .form-row { flex-wrap: wrap; }
+.struct-card input, .struct-card select { max-width: 100%; }
+.struct-preview { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--surface-2); border-radius: calc(var(--radius) - 4px); image-rendering: pixelated; }
+.struct-preview-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
+.struct-cell { display: flex; align-items: center; gap: 0.6rem; }
+.struct-thumb { width: 56px; height: 56px; object-fit: contain; background: var(--surface-2); border-radius: 6px; image-rendering: pixelated; flex: none; }

@@ -65,6 +65,8 @@ public static class DependencyInjection
         services.AddSingleton<Worlds.WorldService>();
         services.AddSingleton<Worlds.StructureService>();
         services.AddSingleton<Worlds.StructurePlacer>();
+        services.AddSingleton<Worlds.StructureLibrary>();
+        services.AddSingleton<Worlds.StructurePreviewCache>();
         services.AddSingleton<Players.PlayerPositionService>();
         services.AddSingleton<Game.TeleportService>();
         services.AddHostedService<Worlds.TestWorldRules>();

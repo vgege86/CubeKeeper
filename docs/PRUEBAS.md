@@ -7,6 +7,16 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 
 ---
 
+## Biblioteca de estructuras y vistas previas
+
+| # | Prueba | Resultado esperado |
+|---|---|---|
+| 1 | Guardar una construcción en el mundo de pruebas y abrir **Mundos → Estructuras** | Sale con una miniatura en la que se reconoce la construcción (colores aproximados, sin texturas) |
+| 2 | **A la biblioteca** en esa estructura y abrir **Biblioteca** | Aparece con su vista previa grande, el tamaño y «de «CubeKeeper pruebas»» |
+| 3 | Volver al mundo principal, **Llevar a un mundo…** → el principal y reiniciar | Aparece en Mundos → Estructuras como `cubekeeper:…` y se puede **Colocar…** |
+| 4 | Borrar el mundo de pruebas y volver a la Biblioteca | La estructura sigue ahí |
+| 5 | Subir un `.mcstructure` bajado de Internet a la Biblioteca | Se ve su vista previa (las enormes, de más de 8 millones de bloques, salen «Sin vista previa», pero se pueden llevar igual) |
+
 ## Dónde están y teletransporte
 
 | # | Prueba | Resultado esperado |

@@ -143,6 +143,19 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
     /// <summary>Sube un archivo .mcstructure al paquete del mundo. Devuelve el nombre en el juego.</summary>
     public async Task<string> UploadAsync(string toWorld, Stream content, string name, CancellationToken ct = default)
     {
+        var bytes = await ReadUploadAsync(content, ct).ConfigureAwait(false);
+        var result = await SaveAsync(toWorld, name, bytes, ct).ConfigureAwait(false);
+        logger.LogInformation("Estructura subida a {World} como {Name}", toWorld, result);
+        return result;
+    }
+
+    /// <summary>Deja una estructura (contenido .mcstructure) en el paquete del mundo. Devuelve el nombre en el juego.</summary>
+    public Task<string> ImportAsync(string toWorld, string name, byte[] content, CancellationToken ct = default) =>
+        SaveAsync(toWorld, name, content, ct);
+
+    /// <summary>Lee un archivo subido con el límite de tamaño de las estructuras.</summary>
+    internal static async Task<byte[]> ReadUploadAsync(Stream content, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(content);
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
@@ -155,9 +168,7 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
             }
             buffer.Write(chunk, 0, read);
         }
-        var result = await SaveAsync(toWorld, name, buffer.ToArray(), ct).ConfigureAwait(false);
-        logger.LogInformation("Estructura subida a {World} como {Name}", toWorld, result);
-        return result;
+        return buffer.ToArray();
     }
 
     /// <summary>Quita una estructura del paquete de CubeKeeper (las guardadas en el mundo no se tocan).</summary>

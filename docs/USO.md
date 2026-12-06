@@ -155,6 +155,22 @@ También se pueden **descargar** como `.mcstructure` (para guardarlas o pasarlas
 `.mcstructure` bajados de Internet. CubeKeeper solo lee la base de datos del mundo de origen; en el de destino no la
 toca: la estructura se coloca desde el juego.
 
+Cada estructura lleva una **vista previa** pequeña (un dibujo isométrico con un color por tipo de bloque, sin
+texturas) para reconocerla sin entrar en el juego.
+
+## Biblioteca
+
+Estructuras guardadas **aparte de los mundos**, en `/data/structures`: siguen ahí aunque se borre el mundo del que
+salieron y se pueden llevar a cualquier mundo.
+
+- **Añadir**: en Mundos → Estructuras, **A la biblioteca** en la estructura; o subir un `.mcstructure` aquí.
+- **Llevar a un mundo…**: elige el mundo y el nombre. Queda como `cubekeeper:nombre` (con copia del mundo antes) y se
+  coloca desde Mundos con **Colocar…**. Si es el mundo en marcha, hay que reiniciar el servidor.
+- **Descargar** y **Borrar** (los mundos a los que ya se llevó la conservan).
+
+Cada una se ve con su vista previa grande. `/data/structures` no entra en las copias de los mundos: inclúyelo en las
+instantáneas del dataset del NAS.
+
 ## Realms
 
 Para traer un mundo de un Realm:
