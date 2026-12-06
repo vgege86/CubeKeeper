@@ -185,16 +185,23 @@ public sealed class StructurePreviewCache
     private readonly ConcurrentDictionary<string, byte[]?> _cache = new(StringComparer.Ordinal);
     private readonly ConcurrentQueue<string> _order = new();
 
-    /// <summary>PNG de la estructura (null si no se puede dibujar) y su huella, para la caché del navegador.</summary>
-    public (byte[]? Png, string ETag) Get(byte[] mcstructure)
+    /// <summary>
+    /// PNG de la estructura (null si no se puede dibujar) con ese giro y espejo, y su huella para la caché del
+    /// navegador.
+    /// </summary>
+    public (byte[]? Png, string ETag) Get(byte[] mcstructure, int rotation = 0, string mirror = "none")
     {
         ArgumentNullException.ThrowIfNull(mcstructure);
-        var key = Convert.ToHexString(SHA256.HashData(mcstructure))[..32];
+        if (!StructurePlacement.Rotations.Contains(rotation) || !StructurePlacement.Mirrors.Contains(mirror))
+        {
+            throw new ArgumentException("Giro o espejo no válidos.");
+        }
+        var key = $"{Convert.ToHexString(SHA256.HashData(mcstructure))[..32]}-{rotation}-{mirror}";
         if (_cache.TryGetValue(key, out var png))
         {
             return (png, key);
         }
-        png = StructurePreview.RenderPng(mcstructure);
+        png = StructurePreview.RenderPng(mcstructure, rotation, mirror);
         if (_cache.TryAdd(key, png))
         {
             _order.Enqueue(key);

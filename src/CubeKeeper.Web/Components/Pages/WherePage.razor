@@ -7,11 +7,13 @@
 @using CubeKeeper.Core.Worlds
 @using CubeKeeper.Infrastructure.Game
 @using CubeKeeper.Infrastructure.Players
-@inject PlayerPositionService Positions
+@using CubeKeeper.Web.Formatting
+@inject LivePositions Live
 @inject TeleportService Teleports
 @inject IServerController Server
 @inject IPlayerPresence Presence
 @inject IJSRuntime JS
+@inject TimeProvider Time
 @inject ILogger<WherePage> Logger
 
 <PageTitle>Dónde están · CubeKeeper</PageTitle>
@@ -61,6 +63,12 @@ else
                 var r = view.Marker;
                 <polygon class="waypoint" points="@F(w.X + 0.5) @F(w.Z + 0.5 - r) @F(w.X + 0.5 + r) @F(w.Z + 0.5) @F(w.X + 0.5) @F(w.Z + 0.5 + r) @F(w.X + 0.5 - r) @F(w.Z + 0.5)" stroke-width="@F(view.Stroke)" />
                 @Label("waypoint-label", w.X + 0.5 + r * 1.4, w.Z + 0.5 + r * 0.4, view.Font, w.Name, strokeWidth: view.Stroke * 2)
+            }
+            @foreach (var l in _lastSeen.Where(l => l.Dimension == _dimension && !_locations.Any(o => o.Name == l.Player)))
+            {
+                var r = view.Marker;
+                <circle class="last-seen" cx="@F(l.X + 0.5)" cy="@F(l.Z + 0.5)" r="@F(r * 0.8)" stroke-width="@F(view.Stroke)" />
+                @Label("last-seen-label", l.X + 0.5 + r * 1.2, l.Z + 0.5 + r * 0.4, view.Font, l.Player, strokeWidth: view.Stroke * 2)
             }
             @foreach (var l in _locations.Where(l => l.Position.Dimension == _dimension))
             {
@@ -134,6 +142,23 @@ else
                 <div class="actions">
                     <button class="btn" disabled="@(_busy || Teleport.ValidateWaypointName(_hereName) is not null || string.IsNullOrEmpty(_herePlayer))" @onclick="SaveHereAsync">Guardar sitio</button>
                 </div>
+                @if (_waypoints.Count > 0)
+                {
+                    <div class="form-row">
+                        <label>Llevar a todos a
+                            <select @bind="_allTo">
+                                <option value="">Elige un sitio…</option>
+                                @foreach (var w in _waypoints)
+                                {
+                                    <option value="@w.Name">@w.Name</option>
+                                }
+                            </select>
+                        </label>
+                    </div>
+                    <div class="actions">
+                        <button class="btn btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_allTo))" @onclick="AllToAsync">Llevar a todos</button>
+                    </div>
+                }
             }
         </section>
 
@@ -171,6 +196,28 @@ else
             </p>
         </section>
     </div>
+
+    @if (_lastSeen.Count > 0)
+    {
+        <section class="card">
+            <h2>Dónde se quedaron</h2>
+            <p class="muted small">Dónde estaba cada uno al desconectarse (de este mundo). Útil si alguien no encuentra su casa.</p>
+            <table class="table">
+                <thead><tr><th>Jugador</th><th>Dónde</th><th>Cuándo</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var l in _lastSeen.Where(l => !_locations.Any(o => o.Name == l.Player)))
+                    {
+                        <tr>
+                            <td><strong>@l.Player</strong></td>
+                            <td>@Teleport.DimensionLabel(l.Dimension) · @l.X, @l.Y, @l.Z</td>
+                            <td class="muted small">@Format.When(l.At, Time)</td>
+                            <td class="row-actions"><button class="btn btn-ghost" @onclick="() => ShowLastSeen(l)">Ver en el mapa</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </section>
+    }
 
     <section class="card">
         <h2>Sitios guardados</h2>
@@ -215,10 +262,12 @@ else
 }
 
 @code {
-    private const int RefreshSeconds = 5;
+    private static readonly int RefreshSeconds = (int)LivePositions.WatchedInterval.TotalSeconds;
     private ElementReference _svg;
     private IJSObjectReference? _module;
-    private PeriodicTimer? _timer;
+    private IDisposable? _watch;
+    private IReadOnlyList<LastSeen> _lastSeen = [];
+    private string? _allTo;
     private readonly CancellationTokenSource _cts = new();
     private IReadOnlyList<PlayerLocation> _locations = [];
     private IReadOnlyList<Waypoint> _waypoints = [];
@@ -244,9 +293,10 @@ else
     protected override async Task OnInitializedAsync()
     {
         Teleports.Changed += OnWaypointsChanged;
+        Live.Updated += OnPositions;
+        Live.LastSeenChanged += OnLastSeenChanged;
+        _watch = Live.Watch();
         await RefreshAsync();
-        _timer = new PeriodicTimer(TimeSpan.FromSeconds(RefreshSeconds));
-        _ = LoopAsync();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -263,38 +313,40 @@ else
         }
     }
 
-    private async Task LoopAsync()
+    private void OnPositions() => _ = InvokeAsync(() =>
     {
-        try
+        if (!_busy)
         {
-            while (await _timer!.WaitForNextTickAsync(_cts.Token))
-            {
-                if (!_busy)
-                {
-                    await InvokeAsync(async () =>
-                    {
-                        await RefreshAsync();
-                        StateHasChanged();
-                    });
-                }
-            }
+            ApplyLocations();
+            StateHasChanged();
         }
-        catch (OperationCanceledException)
-        {
-        }
-    }
+    });
+
+    private void OnLastSeenChanged() => _ = InvokeAsync(async () =>
+    {
+        _lastSeen = await Live.LastSeenAsync();
+        StateHasChanged();
+    });
 
     private async Task RefreshAsync()
     {
         try
         {
             _waypoints = await Teleports.ListAsync(_cts.Token);
-            _locations = Presence.Online.Count == 0 ? [] : await Positions.LocateAllAsync(_cts.Token);
+            _lastSeen = await Live.LastSeenAsync(_cts.Token);
         }
         catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
         {
-            Logger.LogDebug(ex, "No se pudieron leer las posiciones");
+            Logger.LogDebug(ex, "No se pudieron leer los sitios");
         }
+        ApplyLocations();
+    }
+
+    /// <summary>Toma las posiciones de la última vuelta del servicio compartido.</summary>
+    private void ApplyLocations()
+    {
+        var online = Presence.Online.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        _locations = Live.Current.Where(l => online.Contains(l.Name)).ToList();
         if (!_followedFirst && _locations.Count > 0)
         {
             // Al abrir, la dimensión donde hay gente.
@@ -416,9 +468,37 @@ else
         }
         finally
         {
+            try
+            {
+                await Live.RefreshAsync(_cts.Token); // que el mapa enseñe ya dónde ha quedado
+            }
+            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or OperationCanceledException)
+            {
+            }
             _busy = false;
             await RefreshAsync();
         }
+    }
+
+    private Task AllToAsync()
+    {
+        var name = _allTo!;
+        return RunAsync(async () =>
+        {
+            var w = await Teleports.AllToWaypointAsync(name);
+            await AuditAsync("game.teleport", "todos", $"a «{w.Name}»");
+            _message = $"Todos llevados a «{w.Name}».";
+        });
+    }
+
+    /// <summary>Marca en el mapa dónde estaba y lo deja en «Llevar a unas coordenadas».</summary>
+    private void ShowLastSeen(LastSeen l)
+    {
+        _dimension = l.Dimension;
+        _targetDimension = l.Dimension;
+        _targetX = l.X;
+        _targetY = l.Y;
+        _targetZ = l.Z;
     }
 
     /// <summary>Texto de SVG (Razor reserva la etiqueta «text» para otra cosa). El contenido va escapado.</summary>
@@ -485,8 +565,10 @@ else
     public async ValueTask DisposeAsync()
     {
         Teleports.Changed -= OnWaypointsChanged;
+        Live.Updated -= OnPositions;
+        Live.LastSeenChanged -= OnLastSeenChanged;
+        _watch?.Dispose();
         await _cts.CancelAsync();
-        _timer?.Dispose();
         _cts.Dispose();
         if (_module is not null)
         {

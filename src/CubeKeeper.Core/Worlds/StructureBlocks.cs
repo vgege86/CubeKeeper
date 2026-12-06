@@ -29,6 +29,49 @@ public sealed class StructureBlocks
     /// <summary>Índice en la paleta del bloque en (x, y, z), o -1 si no hay.</summary>
     public int this[int x, int y, int z] => _indices[(x * Size.Y + y) * Size.Z + z];
 
+    /// <summary>
+    /// La estructura como quedará al cargarla con ese giro (0, 90, 180 o 270 grados en el sentido de las agujas del reloj
+    /// visto desde arriba) y espejo (<c>none</c>, <c>x</c>: X al revés, <c>z</c>: Z al revés, <c>xz</c>: los dos). El
+    /// espejo se aplica antes del giro.
+    /// </summary>
+    public StructureBlocks Transform(int rotation, string mirror)
+    {
+        var flipX = mirror is "x" or "xz";
+        var flipZ = mirror is "z" or "xz";
+        if (rotation == 0 && !flipX && !flipZ)
+        {
+            return this;
+        }
+        if (rotation is not (0 or 90 or 180 or 270))
+        {
+            throw new ArgumentOutOfRangeException(nameof(rotation));
+        }
+        var (sx, sy, sz) = (Size.X, Size.Y, Size.Z);
+        var size = rotation is 90 or 270 ? new StructureSize(sz, sy, sx) : Size;
+        var result = new int[_indices.Length];
+        for (var x = 0; x < sx; x++)
+        {
+            for (var z = 0; z < sz; z++)
+            {
+                var mx = flipX ? sx - 1 - x : x;
+                var mz = flipZ ? sz - 1 - z : z;
+                // Giro horario visto desde arriba (norte arriba): el norte pasa al este.
+                var (nx, nz) = rotation switch
+                {
+                    90 => (sz - 1 - mz, mx),
+                    180 => (sx - 1 - mx, sz - 1 - mz),
+                    270 => (mz, sx - 1 - mx),
+                    _ => (mx, mz),
+                };
+                for (var y = 0; y < sy; y++)
+                {
+                    result[(nx * size.Y + y) * size.Z + nz] = _indices[(x * sy + y) * sz + z];
+                }
+            }
+        }
+        return new StructureBlocks(size, Palette, result);
+    }
+
     /// <summary>Lee los bloques; null si no es una estructura o es demasiado grande para dibujarla.</summary>
     public static StructureBlocks? TryRead(ReadOnlySpan<byte> data)
     {

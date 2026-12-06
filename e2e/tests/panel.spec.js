@@ -389,6 +389,9 @@ test('Mundos: colocar una estructura delante de un jugador, deshacerlo y poner e
   await card.locator('select').first().selectOption(activo);
   await page.locator('tbody tr', { hasText: 'cubekeeper:torre' }).locator('button:has-text("Colocar…")').click();
   await card.locator('label:has-text("Giro") select').selectOption('90');
+  const vista = card.locator('.place-preview img');
+  await expect(vista).toHaveAttribute('src', /rot=90/);
+  await expect.poll(() => vista.evaluate(img => img.complete && img.naturalWidth)).toBeGreaterThan(0);
   await card.locator('button:has-text("Colocar delante")').click();
   await expect(page.locator('.alert-ok')).toContainText('colocada delante de Papa');
   await expect(card).toContainText('Última colocación');
@@ -477,6 +480,24 @@ test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a
   await coords.locator('button:has-text("Llevar")').click();
   await expect(page.locator('.alert-ok')).toContainText('Luis llevado a 100, 70, -200 (Nether)');
 
+  // Todos a casa a la vez.
+  await players.locator('label:has-text("Llevar a todos a") select').selectOption('Casa');
+  await players.locator('button:has-text("Llevar a todos")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Todos llevados a «Casa»');
+
+  // Luis se va: queda apuntado dónde estaba.
+  await page.goto('/consola');
+  await interactive(page);
+  await page.fill('.command-bar input', 'leave Luis 2535400000000022');
+  await page.click('.command-bar button');
+  await page.goto('/donde');
+  await interactive(page);
+  const quedaron = page.locator('section.card:has(h2:has-text("Dónde se quedaron"))');
+  await expect(quedaron.locator('tr', { hasText: 'Luis' })).toContainText('Superficie · 18, 64, -4');
+  await quedaron.locator('tr', { hasText: 'Luis' }).locator('button:has-text("Ver en el mapa")').click();
+  await expect(coords.locator('label:has-text("X") input')).toHaveValue('18');
+  await expect(map.locator('text.last-seen-label', { hasText: 'Luis' })).toBeVisible();
+
   const sitios = page.locator('section.card:has(h2:has-text("Sitios guardados"))');
   await sitios.locator('tr', { hasText: 'Casa' }).locator('button:has-text("Borrar")').click();
   await expect(page.locator('.alert-ok')).toContainText('Sitio «Casa» borrado');
@@ -485,6 +506,7 @@ test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a
   await expect(page.getByText('tp @a[name="Luis"] 10 64 -4 true').first()).toBeVisible();
   await expect(page.getByText('spreadplayers 100 -200 0 1 @a[name="Luis"]').first()).toBeVisible();
   await expect(page.getByText('execute in nether run tp @a[name="Luis"] 100 70 -200 true').first()).toBeVisible();
+  await expect(page.getByText('execute in overworld run tp @a 10 64 -4 true').first()).toBeVisible();
   await expect(page.getByText('querytarget')).toHaveCount(0);
 
   await page.goto('/');

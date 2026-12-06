@@ -263,12 +263,13 @@ app.MapGet("/mundos/estructura", async (string world, string id, CubeKeeper.Infr
 
 // Vista previa (PNG) de una estructura de un mundo.
 app.MapGet("/mundos/estructura/vista", async (string world, string id, CubeKeeper.Infrastructure.Worlds.StructureSource source,
+    int? rot, string? mirror,
     CubeKeeper.Infrastructure.Worlds.StructureService structures, CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews,
     HttpContext http, CancellationToken ct) =>
 {
     try
     {
-        return await structures.ReadAsync(world, id, source, ct) is { } bytes ? StructurePreviewResult(previews, bytes, http) : Results.NotFound();
+        return await structures.ReadAsync(world, id, source, ct) is { } bytes ? StructurePreviewResult(previews, bytes, http, rot ?? 0, mirror ?? "none") : Results.NotFound();
     }
     catch (ArgumentException)
     {
@@ -304,9 +305,10 @@ app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 app.Run();
 
 // PNG de la vista previa con ETag (el contenido manda: si la estructura no cambia, el navegador no la vuelve a pedir).
-static IResult StructurePreviewResult(CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews, byte[] mcstructure, HttpContext http)
+static IResult StructurePreviewResult(CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews, byte[] mcstructure, HttpContext http,
+    int rotation = 0, string mirror = "none")
 {
-    var (png, etag) = previews.Get(mcstructure);
+    var (png, etag) = previews.Get(mcstructure, rotation, mirror);
     if (png is null)
     {
         return Results.NotFound();

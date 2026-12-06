@@ -28,7 +28,9 @@ la dirección y el puerto; en la Xbox, desde Amigos con MCXboxBroadcast
 Memoria y CPU que usa el servidor, con gráficas de la última hora, 6 h o 24 h (se miden cada 30 s y se pierden al
 reiniciar la app). La memoria del contenedor se compara con su límite (4 GB en el YAML). Si pasa del 90 % un rato,
 llega un aviso: reinicia el servidor, activa el reinicio programado o sube el límite de la app en TrueNAS. Si lo
-alcanzara, el sistema cerraría el servidor de golpe.
+alcanzara, el sistema cerraría el servidor de golpe. Si la app no tiene límite, el aviso llega cuando al NAS le queda menos del 10 % de
+memoria libre. También avisa si el servidor lleva 5 minutos seguidos por encima del 90 % de CPU (el juego irá a
+tirones: suele ser una granja con muchos animales u objetos). Son avisos de «Fallos de mantenimiento».
 
 ### Reinicio programado
 
@@ -104,11 +106,16 @@ actualiza cada 5 segundos y tiene pestañas para Superficie, Nether y End. Lo pu
 - **Llevar a alguien**: en la tabla de jugadores, elegir un sitio guardado o «junto a» otro jugador y pulsar Llevar.
 - **Guardar un sitio**: «Guardar dónde está» un jugador, con un nombre (por ejemplo, Casa). Los sitios son de cada mundo.
   También se pueden añadir escribiendo las coordenadas, y borrar.
+- **Llevar a todos**: lleva a la vez a todos los conectados a un sitio guardado (a casa, a la hora de cenar).
+- **Dónde se quedaron**: dónde estaba cada uno al desconectarse, por si alguien no encuentra su casa. «Ver en el mapa»
+  lo marca y deja las coordenadas puestas para llevar allí a alguien.
 - **Llevar a unas coordenadas**: tocar el mapa rellena X y Z (o escribirlas). Sin altura, le deja de pie sobre el suelo
   (solo en la superficie). Con altura, el juego no le mueve si en ese punto hay bloques, para que no acabe dentro de
   una pared.
 
-Las consultas de posición no se apuntan en la Consola, para no llenarla.
+El panel pregunta las posiciones desde un solo sitio para todos: cada 5 segundos mientras alguien tiene la página
+abierta y cada 30 si no (para saber dónde se quedó cada uno). Esas consultas no se apuntan en la Consola, para no
+llenarla.
 
 ## Mundos
 
@@ -154,6 +161,9 @@ Las estructuras guardadas en un mundo también se pueden **Colocar…** en ese m
 También se pueden **descargar** como `.mcstructure` (para guardarlas o pasarlas a otra persona) y **subir**
 `.mcstructure` bajados de Internet. CubeKeeper solo lee la base de datos del mundo de origen; en el de destino no la
 toca: la estructura se coloca desde el juego.
+
+Al **Colocar…**, la vista previa se gira y se refleja con el giro y el espejo elegidos, para ver cómo quedará antes de
+ponerla (vista desde el sureste: el norte queda arriba a la derecha).
 
 Cada estructura lleva una **vista previa** pequeña (un dibujo isométrico con un color por tipo de bloque, sin
 texturas) para reconocerla sin entrar en el juego.

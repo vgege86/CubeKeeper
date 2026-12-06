@@ -5,6 +5,39 @@ namespace CubeKeeper.Core.Resources;
 /// <summary>Lectura de /proc y de los cgroups (v1 y v2) de Linux, sin dependencias, para poder probarla.</summary>
 public static class ProcFs
 {
+    /// <summary>Memoria total y disponible del equipo (MemTotal y MemAvailable de /proc/meminfo), en bytes.</summary>
+    public static (long Total, long Available)? ParseMemInfo(string meminfo)
+    {
+        ArgumentNullException.ThrowIfNull(meminfo);
+        long? total = null, available = null;
+        foreach (var line in meminfo.Split('\n'))
+        {
+            var colon = line.IndexOf(':', StringComparison.Ordinal);
+            if (colon <= 0)
+            {
+                continue;
+            }
+            var key = line[..colon];
+            if (key is not ("MemTotal" or "MemAvailable"))
+            {
+                continue;
+            }
+            var parts = line[(colon + 1)..].Split([' ', '\t'], StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length > 0 && long.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var kb))
+            {
+                if (key == "MemTotal")
+                {
+                    total = kb * 1024;
+                }
+                else
+                {
+                    available = kb * 1024;
+                }
+            }
+        }
+        return total is > 0 && available is { } a ? (total.Value, a) : null;
+    }
+
     /// <summary>Memoria residente (VmRSS) de /proc/&lt;pid&gt;/status, en bytes.</summary>
     public static long? ParseRssBytes(string status)
     {

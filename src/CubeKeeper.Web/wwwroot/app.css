@@ -353,6 +353,8 @@ a.user:hover { text-decoration: underline; }
 .live-map .waypoint { fill: var(--warn); stroke: var(--surface); }
 .live-map .waypoint-label { fill: var(--text); paint-order: stroke; stroke: var(--surface); }
 .live-map .target { fill: none; stroke: var(--error); }
+.live-map .last-seen { fill: var(--surface-2); stroke: var(--muted); stroke-dasharray: 0.6 0.4; }
+.live-map .last-seen-label { fill: var(--muted); font-style: italic; paint-order: stroke; stroke: var(--surface); }
 .dim-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
 .dim-tabs .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
 
@@ -366,3 +368,5 @@ a.user:hover { text-decoration: underline; }
 .struct-preview-empty { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 0.85rem; }
 .struct-cell { display: flex; align-items: center; gap: 0.6rem; }
 .struct-thumb { width: 56px; height: 56px; object-fit: contain; background: var(--surface-2); border-radius: 6px; image-rendering: pixelated; flex: none; }
+.place-preview { margin: 0.5rem 0; max-width: 320px; }
+.place-preview figcaption { margin-top: 0.25rem; }

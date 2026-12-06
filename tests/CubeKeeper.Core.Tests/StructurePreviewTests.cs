@@ -184,4 +184,30 @@ public class StructurePreviewTests
         Assert.True(BlockColors.For("glass")!.Value.A < 255);
         Assert.True(BlockColors.For("water")!.Value.A < 255);
     }
+
+    [Fact]
+    public void Rotates_clockwise_seen_from_above_and_mirrors_before_rotating()
+    {
+        // 3 de ancho (X) × 1 × 2 de fondo (Z); el bloque 1 está en la esquina noroeste (x=0, z=0).
+        string[] palette = ["minecraft:stone", "minecraft:gold_block"];
+        var blocks = StructureBlocks.TryRead(Mcstructure(3, 1, 2, palette, (x, _, z) => x == 0 && z == 0 ? 1 : 0))!;
+
+        var r90 = blocks.Transform(90, "none");
+        Assert.Equal(new StructureSize(2, 1, 3), r90.Size);
+        Assert.Equal(1, r90[1, 0, 0]); // noroeste → noreste
+        var r180 = blocks.Transform(180, "none");
+        Assert.Equal(1, r180[2, 0, 1]); // → sureste
+        var r270 = blocks.Transform(270, "none");
+        Assert.Equal(1, r270[0, 0, 2]); // → suroeste
+        Assert.Equal(1, blocks.Transform(0, "x")[2, 0, 0]);
+        Assert.Equal(1, blocks.Transform(0, "z")[0, 0, 1]);
+        Assert.Equal(1, blocks.Transform(0, "xz")[2, 0, 1]);
+        Assert.Equal(1, blocks.Transform(90, "x")[1, 0, 2]); // espejo X (→ noreste) y luego giro (→ sureste)
+        Assert.Same(blocks, blocks.Transform(0, "none"));
+        Assert.Throws<ArgumentOutOfRangeException>(() => blocks.Transform(45, "none"));
+
+        // Cuatro giros de 90 vuelven a la imagen original.
+        var back = blocks.Transform(90, "none").Transform(90, "none").Transform(90, "none").Transform(90, "none");
+        Assert.Equal(StructurePreview.Render(blocks).Rgba, StructurePreview.Render(back).Rgba);
+    }
 }

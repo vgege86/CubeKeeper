@@ -270,6 +270,9 @@ while ((input = Console.ReadLine()) is not null)
             }
             break;
         }
+        case "execute" when input.Contains(" run tp @a ", StringComparison.Ordinal):
+            Log(players.Count == 0 ? "No targets matched selector" : $"Teleported {string.Join(", ", players.Keys)}");
+            break;
         case "tp" or "execute" when input.Contains("tp @a[", StringComparison.Ordinal) || input.Contains(" run spreadplayers ", StringComparison.Ordinal):
         {
             var names = System.Text.RegularExpressions.Regex.Matches(input, "name=\"([^\"]+)\"").Select(x => x.Groups[1].Value).ToList();

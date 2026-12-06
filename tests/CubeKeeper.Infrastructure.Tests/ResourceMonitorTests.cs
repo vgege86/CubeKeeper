@@ -105,6 +105,60 @@ public sealed class ResourceMonitorTests : IDisposable
         Assert.Contains("memoria", body);
     }
 
+    [Fact]
+    public async Task Without_a_limit_warns_when_the_nas_runs_out_of_memory()
+    {
+        var clock = new Clock();
+        var ntfy = new NotifierTests.CaptureHandler();
+        var monitor = new ResourceMonitor(new Server(77), clock, NullLogger<ResourceMonitor>.Instance, NotifierTests.Create(_root, ntfy, time: clock))
+        {
+            ProcRoot = Proc,
+            CgroupRoot = Cgroup,
+        };
+        WriteProcess(1000, 1);
+        WriteCgroup(current: 95, inactive: 0, max: "max");
+        File.WriteAllText(Path.Combine(Proc, "meminfo"), "MemTotal:       1000 kB\nMemFree:          10 kB\nMemAvailable:     50 kB\n");
+        for (var i = 0; i < 5; i++)
+        {
+            clock.Now += TimeSpan.FromSeconds(30);
+            await monitor.SampleAsync(default);
+        }
+        var (_, body) = Assert.Single(ntfy.Requests);
+        Assert.Contains("5% de la memoria libre", body);
+    }
+
+    [Fact]
+    public async Task Warns_once_when_the_cpu_stays_at_the_top_for_five_minutes()
+    {
+        var clock = new Clock();
+        var ntfy = new NotifierTests.CaptureHandler();
+        var monitor = new ResourceMonitor(new Server(77), clock, NullLogger<ResourceMonitor>.Instance, NotifierTests.Create(_root, ntfy, time: clock))
+        {
+            ProcRoot = Proc,
+            CgroupRoot = Cgroup,
+        };
+        WriteCgroup(current: 10, inactive: 0, max: "100");
+        // 4 CPU: 30 s × 4 × 100 ticks = 12000 ticks por medida es el 100 %; 11400 es el 95 %.
+        long ticks = 1000;
+        for (var i = 0; i < 9; i++)
+        {
+            WriteProcess(ticks, 1);
+            await monitor.SampleAsync(default);
+            clock.Now += TimeSpan.FromSeconds(30);
+            ticks += 11400;
+        }
+        Assert.Empty(ntfy.Requests); // 8 medidas altas: aún no
+        for (var i = 0; i < 6; i++)
+        {
+            WriteProcess(ticks, 1);
+            await monitor.SampleAsync(default);
+            clock.Now += TimeSpan.FromSeconds(30);
+            ticks += 11400;
+        }
+        var (_, body) = Assert.Single(ntfy.Requests);
+        Assert.Contains("CPU", body);
+    }
+
     public void Dispose()
     {
         if (Directory.Exists(_root))
