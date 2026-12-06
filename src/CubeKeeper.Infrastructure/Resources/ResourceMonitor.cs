@@ -15,7 +15,8 @@ public sealed record ResourceSample(DateTimeOffset At, double? ServerCpuPercent,
 
 /// <summary>
 /// Mide cada 30 s el uso de CPU y memoria (de /proc y de los cgroups, v1 o v2) y guarda las últimas 24 h en memoria.
-/// Si la memoria del contenedor pasa del 90 % de su límite varias medidas seguidas, avisa una vez (hasta bajar del 80 %).
+/// Avisa una vez (hasta que baje) si la memoria del contenedor pasa del 90 % de su límite varias medidas seguidas (o,
+/// sin límite, si al NAS le queda menos del 10 % libre), o si el servidor está al máximo de CPU 5 minutos seguidos.
 /// </summary>
 public sealed class ResourceMonitor(IServerController server, TimeProvider time, ILogger<ResourceMonitor> logger, Notifier? notifier = null) : BackgroundService
 {
@@ -25,12 +26,16 @@ public sealed class ResourceMonitor(IServerController server, TimeProvider time,
     private const double AlertPercent = 90;
     private const double ClearPercent = 80;
     private const int AlertAfter = 3;
+    private const double CpuAlertPercent = 90;
+    private const double CpuClearPercent = 70;
+    private const int CpuAlertAfter = 10; // 5 minutos
 
     private readonly Queue<ResourceSample> _history = new();
     private readonly Lock _lock = new();
     private (int Pid, long Ticks, DateTimeOffset At)? _lastCpu;
-    private int _highCount;
-    private bool _alerted;
+    private readonly Alarm _memoryAlarm = new(AlertPercent, ClearPercent, AlertAfter);
+    private readonly Alarm _hostMemoryAlarm = new(AlertPercent, ClearPercent, AlertAfter);
+    private readonly Alarm _cpuAlarm = new(CpuAlertPercent, CpuClearPercent, CpuAlertAfter);
 
     /// <summary>Raíces de /proc y de los cgroups (cambiables en las pruebas).</summary>
     public string ProcRoot { get; init; } = "/proc";
@@ -125,35 +130,68 @@ public sealed class ResourceMonitor(IServerController server, TimeProvider time,
 
     private async Task CheckAlertAsync(ResourceSample sample, CancellationToken ct)
     {
-        if (sample.ContainerMemoryPercent is not double percent)
+        if (sample.ContainerMemoryPercent is double percent)
         {
-            return;
+            if (_memoryAlarm.Check(percent))
+            {
+                logger.LogWarning("Memoria del contenedor al {Percent:0}% de su límite", percent);
+                _memoryAlarm.Sent(await NotifyAsync("El servidor se está quedando sin memoria",
+                    $"El contenedor usa el {percent:0}% de su límite de memoria. Reinicia el servidor (o activa el reinicio programado) " +
+                    "o sube el límite de memoria de la app en TrueNAS: si lo alcanza, el sistema lo cierra de golpe.", "memory", ct).ConfigureAwait(false));
+            }
         }
-        if (percent < ClearPercent)
+        else if (ProcFs.ParseMemInfo(Read(Path.Combine(ProcRoot, "meminfo")) ?? "") is { } host)
         {
-            _highCount = 0;
-            _alerted = false;
-            return;
+            // Sin límite en el contenedor: lo que importa es lo que le queda libre al NAS.
+            var used = (1 - (double)host.Available / host.Total) * 100;
+            if (_hostMemoryAlarm.Check(used))
+            {
+                logger.LogWarning("Al NAS le queda el {Free:0}% de memoria libre", 100 - used);
+                _hostMemoryAlarm.Sent(await NotifyAsync("El NAS se está quedando sin memoria",
+                    $"Solo le queda el {100 - used:0}% de la memoria libre. Reinicia el servidor o mira qué otra app está gastando " +
+                    "memoria; ponerle un límite de memoria a la app de CubeKeeper en TrueNAS protege al resto del NAS.", "memory-host", ct).ConfigureAwait(false));
+            }
         }
-        _highCount = percent >= AlertPercent ? _highCount + 1 : 0;
-        if (_highCount < AlertAfter || _alerted)
+        if (sample.ServerCpuPercent is double cpu && _cpuAlarm.Check(cpu))
         {
-            return;
+            logger.LogWarning("El servidor lleva varios minutos al {Cpu:0}% de CPU", cpu);
+            _cpuAlarm.Sent(await NotifyAsync("El servidor va al límite",
+                $"Lleva 5 minutos usando el {cpu:0}% de la CPU disponible: el juego irá a tirones. Suele ser una granja con " +
+                "muchos animales u objetos, o demasiada distancia de simulación; reiniciar ayuda un rato.", "cpu", ct).ConfigureAwait(false));
         }
-        logger.LogWarning("Memoria del contenedor al {Percent:0}% de su límite", percent);
+    }
+
+    /// <summary>True si el aviso ya no hace falta repetirlo (enviado, o los avisos no están configurados).</summary>
+    private async Task<bool> NotifyAsync(string title, string message, string key, CancellationToken ct)
+    {
         if (notifier is null)
         {
-            return;
+            return true;
         }
-        var result = await notifier.NotifyAsync(new Notification(
-            NotificationKind.Maintenance,
-            "El servidor se está quedando sin memoria",
-            $"El contenedor usa el {percent:0}% de su límite de memoria. Reinicia el servidor (o activa el reinicio programado) " +
-            "o sube el límite de memoria de la app en TrueNAS: si lo alcanza, el sistema lo cierra de golpe.",
-            "memory",
-            NotificationPriority.High,
-            "/"), ct).ConfigureAwait(false);
-        _alerted = result.Sent || !notifier.Configured;
+        var result = await notifier.NotifyAsync(new Notification(NotificationKind.Maintenance, title, message, key, NotificationPriority.High, "/"), ct).ConfigureAwait(false);
+        return result.Sent || !notifier.Configured;
+    }
+
+    /// <summary>Un valor que avisa tras pasar del umbral varias medidas seguidas, y no vuelve a avisar hasta bajar del de calma.</summary>
+    private sealed class Alarm(double alertAt, double clearAt, int after)
+    {
+        private int _count;
+        private bool _alerted;
+
+        /// <summary>True si toca avisar ahora.</summary>
+        public bool Check(double value)
+        {
+            if (value < clearAt)
+            {
+                _count = 0;
+                _alerted = false;
+                return false;
+            }
+            _count = value >= alertAt ? _count + 1 : 0;
+            return _count >= after && !_alerted;
+        }
+
+        public void Sent(bool done) => _alerted = done;
     }
 
     private (long? Memory, long? Limit) ReadContainerMemory()

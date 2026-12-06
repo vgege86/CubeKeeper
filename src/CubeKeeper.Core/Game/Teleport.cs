@@ -70,6 +70,11 @@ public static class Teleport
         string.Create(CultureInfo.InvariantCulture,
             $"execute in {DimensionName(dimension)} run tp {Target(player)} {x} {y} {z} true");
 
+    /// <summary>A todos los jugadores conectados a la vez.</summary>
+    public static string AllToPoint(int dimension, int x, int y, int z) =>
+        string.Create(CultureInfo.InvariantCulture,
+            $"execute in {DimensionName(dimension)} run tp @a {x} {y} {z} true");
+
     /// <summary>
     /// Al suelo en esa X y Z (sin saber la altura): primero arriba del todo y luego <c>spreadplayers</c>, que le deja
     /// encima del bloque más alto. Solo en la superficie: en el Nether le dejaría encima del techo.

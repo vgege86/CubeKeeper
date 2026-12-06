@@ -73,6 +73,16 @@ public sealed class TeleportService(
         return waypoint;
     }
 
+    /// <summary>Lleva a todos los conectados a un sitio guardado (por ejemplo, a casa a la hora de cenar).</summary>
+    public async Task<Waypoint> AllToWaypointAsync(string name, CancellationToken ct = default)
+    {
+        var waypoint = (await ListAsync(ct).ConfigureAwait(false)).FirstOrDefault(w => string.Equals(w.Name, name, StringComparison.CurrentCultureIgnoreCase))
+            ?? throw new InvalidOperationException($"No hay ningún sitio llamado «{name}».");
+        await console.RunCheckedAsync(Teleport.AllToPoint(waypoint.Dimension, waypoint.X, waypoint.Y, waypoint.Z), "llevarlos", ct).ConfigureAwait(false);
+        logger.LogInformation("Todos llevados a {Waypoint}", waypoint.Name);
+        return waypoint;
+    }
+
     public async Task ToPlayerAsync(string player, string target, CancellationToken ct = default)
     {
         ValidatePlayer(player);

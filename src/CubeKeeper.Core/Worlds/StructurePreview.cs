@@ -18,8 +18,8 @@ public static class StructurePreview
     private const double TopLight = 1.0, RightLight = 0.72, LeftLight = 0.86, EdgeLight = 0.82;
 
     /// <summary>PNG de la estructura, o null si no se puede leer o es demasiado grande.</summary>
-    public static byte[]? RenderPng(ReadOnlySpan<byte> mcstructure) =>
-        StructureBlocks.TryRead(mcstructure) is { } blocks ? RenderPng(blocks) : null;
+    public static byte[]? RenderPng(ReadOnlySpan<byte> mcstructure, int rotation = 0, string mirror = "none") =>
+        StructureBlocks.TryRead(mcstructure) is { } blocks ? RenderPng(blocks.Transform(rotation, mirror)) : null;
 
     public static byte[] RenderPng(StructureBlocks blocks)
     {

@@ -1,0 +1,37 @@
+@inject WorldService Worlds
+
+<section class="card">
+    <h2>Importar un mundo (.mcworld)</h2>
+    <p class="muted small">
+        Por ejemplo, un mundo exportado desde Minecraft o descargado de un Realm. Como mucho @(WorldService.MaxImportBytes / 1024 / 1024 / 1024) GB.
+    </p>
+    <InputFile @key="_inputKey" OnChange="OnFile" accept=".mcworld,.zip" disabled="@Host.Busy" />
+    <label>Nombre <span class="muted small">(opcional; si no, el del propio mundo)</span><input @bind="_name" maxlength="@WorldNames.MaxLength" /></label>
+    <label class="check"><input type="checkbox" @bind="_activate" /> Usarlo ahora (reinicia el servidor)</label>
+    <div class="actions">
+        <button class="btn btn-primary" disabled="@(Host.Busy || _file is null)" @onclick="ImportAsync">Importar</button>
+    </div>
+</section>
+
+@code {
+    private int _inputKey;
+    private IBrowserFile? _file;
+    private string? _name;
+    private bool _activate;
+
+    [CascadingParameter]
+    public WorldsPage Host { get; set; } = default!;
+
+    private void OnFile(InputFileChangeEventArgs e) => _file = e.File;
+
+    private Task ImportAsync() => Host.RunAsync(async () =>
+    {
+        await using var stream = _file!.OpenReadStream(WorldService.MaxImportBytes);
+        var name = await Worlds.ImportAsync(stream, _file.Name, _name, _activate);
+        await Host.RecordAsync("world.import", name, _file.Name);
+        Host.SetMessage(_activate ? $"Mundo «{name}» importado y en uso." : $"Mundo «{name}» importado.");
+        _file = null;
+        _inputKey++;
+        _name = null;
+    }, null, "Subiendo e importando el mundo… (puede tardar)");
+}

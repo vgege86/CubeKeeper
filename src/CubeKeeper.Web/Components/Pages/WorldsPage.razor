@@ -3,16 +3,10 @@
 @rendermode InteractiveServer
 @inherits AuditedPage
 @implements IDisposable
-@using CubeKeeper.Core.Worlds
 @using CubeKeeper.Infrastructure.Worlds
-@using CubeKeeper.Web.Formatting
+@using CubeKeeper.Web.Components.Pages.Worlds
 @inject WorldService Worlds
-@inject StructureService Structures
-@inject StructurePlacer Placer
-@inject StructureLibrary Library
-@inject IPlayerPresence Presence
 @inject IServerController Server
-@inject TimeProvider Time
 @inject ILogger<WorldsPage> Logger
 
 <PageTitle>Mundos · CubeKeeper</PageTitle>
@@ -23,7 +17,7 @@
 {
     <p class="alert @(_messageIsError ? "alert-error" : "alert-ok")" role="status">@_message</p>
 }
-@if (_offerRestart && !_busy)
+@if (_offerRestart && !Busy)
 {
     <p class="actions"><button class="btn btn-primary" @onclick="RestartAsync">Reiniciar el servidor ahora</button></p>
 }
@@ -32,722 +26,44 @@
     <p class="alert alert-warn" role="status">@_busyText</p>
 }
 
-<section class="card">
-    <h2>Mundo de pruebas</h2>
-    @if (Worlds.TestWorld is { } test)
-    {
-        <p><span class="badge badge-busy small-badge">en uso</span> Estás en el mundo de pruebas desde @Format.When(test.Since, Time). Al volver se usará «@test.ReturnWorld» con sus ajustes de antes.</p>
-        <div class="actions">
-            <button class="btn btn-primary" disabled="@_busy" @onclick="LeaveTestAsync">Volver a «@test.ReturnWorld»</button>
-        </div>
-    }
-    else
-    {
-        <p class="muted small">
-            Un mundo plano en creativo para probar construcciones y mecanismos sin tocar el de verdad: con trucos, siempre de
-            día, sin lluvia ni monstruos y sin perder nada al morir. Lo que construyas se conserva para la próxima vez.
-            Al entrar y al volver se guarda una copia y se reinicia el servidor, como al cambiar de mundo.
-        </p>
-        <div class="actions">
-            <button class="btn btn-primary" disabled="@_busy" @onclick="EnterTestAsync">Ir al mundo de pruebas</button>
-        </div>
-    }
-</section>
-
-<section class="card">
-    <h2>Mundos del servidor</h2>
-    <p class="muted small">Cambiar de mundo o crear uno nuevo hace antes una copia del mundo activo y reinicia el servidor si está en marcha.</p>
-    <table class="table">
-        <thead><tr><th>Mundo</th><th>Tamaño</th><th>Última modificación</th><th></th></tr></thead>
-        <tbody>
-            @foreach (var w in _worlds)
-            {
-                <tr>
-                    <td>
-                        <strong>@w.Name</strong>
-                        @if (w.IsActive) {<span class="badge badge-ok small-badge">activo</span>}
-                        @if (w.IsTestWorld) {<span class="badge badge-busy small-badge">pruebas</span>}
-                        @if (w.DisplayName is not null) {<div class="muted small">@w.DisplayName</div>}
-                    </td>
-                    <td>@(w.Size > 0 ? Format.Size(w.Size) : "—")</td>
-                    <td>@(w.Size > 0 ? Format.When(w.LastModified, Time) : "—")</td>
-                    <td class="row-actions">
-                        @if (_confirmDelete == w.Name)
-                        {
-                            <span class="hint-warn small">Se guardará una copia antes. </span>
-                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => DeleteAsync(w.Name)">Borrar</button>
-                            <button class="btn btn-ghost" @onclick="() => _confirmDelete = null">Cancelar</button>
-                        }
-                        else
-                        {
-                            @if (w.Size > 0)
-                            {
-                                <a class="btn btn-ghost" href="@($"/mundos/descargar/{Uri.EscapeDataString(w.Name)}")" download>Descargar</a>
-                            }
-                            @if (!w.IsActive && w.IsTestWorld)
-                            {
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="EnterTestAsync">Usar este</button>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => _confirmDelete = w.Name">Borrar…</button>
-                            }
-                            else if (!w.IsActive)
-                            {
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => SwitchAsync(w.Name)">Usar este</button>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => _confirmDelete = w.Name">Borrar…</button>
-                            }
-                        }
-                    </td>
-                </tr>
-            }
-        </tbody>
-    </table>
-</section>
-
-<section class="card">
-    <div class="card-head">
-        <h2>Estructuras</h2>
-        <label>Mundo
-            <select value="@_structWorld" @onchange="OnStructWorldChanged" disabled="@_busy">
-                @foreach (var w in _worlds.Where(w => w.Size > 0))
-                {
-                    <option value="@w.Name">@w.Name</option>
-                }
-            </select>
-        </label>
+<CascadingValue Value="this">
+    <TestWorldCard />
+    <WorldListCard />
+    <StructuresCard />
+    <div class="grid">
+        <CreateWorldCard />
+        <ImportWorldCard />
     </div>
-    <p class="muted small">
-        Lo que guardes con un bloque de estructuras (modo <strong>Guardar</strong>) aparece aquí. Se puede descargar como
-        .mcstructure o llevar a otro mundo: allí queda como <code>cubekeeper:nombre</code> y se coloca dentro del juego con
-        otro bloque de estructuras en modo <strong>Cargar</strong>. Antes se guarda una copia del mundo de destino.
-        <strong>A la biblioteca</strong> la guarda aparte de los mundos, en la <a href="/estructuras">Biblioteca</a>.
-    </p>
-    @if (Placer.LastPlacement is { } lastPlaced)
-    {
-        <p class="alert alert-warn small">
-            Última colocación: <code>@lastPlaced.StructureId</code> delante de @lastPlaced.Player
-            (en @lastPlaced.Box.X, @lastPlaced.Box.Y, @lastPlaced.Box.Z).
-            <button class="btn btn-ghost" disabled="@_busy" @onclick="UndoPlacementAsync">Deshacer</button>
-        </p>
-    }
-    @if (_structError is not null)
-    {
-        <p class="hint-warn small">@_structError</p>
-    }
-    else if (_structures.Count == 0)
-    {
-        <p class="muted">No hay estructuras guardadas en «@_structWorld». Si acabas de guardar una, espera unos segundos y pulsa Actualizar.</p>
-    }
-    else
-    {
-        <table class="table">
-            <thead><tr><th>Estructura</th><th>Tamaño</th><th></th></tr></thead>
-            <tbody>
-                @foreach (var st in _structures)
-                {
-                    <tr>
-                        <td>
-                            <div class="struct-cell">
-                                @if (StructureBlocks.CanPreview(st.Size))
-                                {
-                                    <img class="struct-thumb" src="@PreviewUrl(st)" alt="Vista previa de @st.Id" loading="lazy" />
-                                }
-                                <div>
-                                    <code>@st.Id</code>
-                                    @if (st.Source == StructureSource.CubeKeeperPack) {<div class="muted small">copiada desde el panel</div>}
-                                </div>
-                            </div>
-                        </td>
-                        <td>@(st.Size?.ToString() ?? "—") <span class="muted small">bloques</span></td>
-                        <td class="row-actions">
-                            @if (_copyFrom == st)
-                            {
-                                <label>A
-                                    <select @bind="_copyTo">
-                                        @foreach (var w in _worlds.Where(w => w.Size > 0))
-                                        {
-                                            <option value="@w.Name">@w.Name</option>
-                                        }
-                                    </select>
-                                </label>
-                                <label>como <input @bind="_copyName" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" size="14" /></label>
-                                <button class="btn btn-primary" disabled="@(_busy || StructureFile.ValidateName(_copyName) is not null || string.IsNullOrEmpty(_copyTo))" @onclick="CopyAsync">Llevar</button>
-                                <button class="btn btn-ghost" @onclick="() => _copyFrom = null">Cancelar</button>
-                                @if (StructureFile.ValidateName(_copyName) is { } copyNameError)
-                                {
-                                    <div class="validation-message">@copyNameError</div>
-                                }
-                            }
-                            else
-                            {
-                                @if (CanPlace(st))
-                                {
-                                    <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartPlace(st)">Colocar…</button>
-                                }
-                                <a class="btn btn-ghost" href="@StructureUrl(st)" download>Descargar</a>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => StartCopy(st)">Llevar a otro mundo…</button>
-                                <button class="btn btn-ghost" disabled="@_busy" @onclick="() => ToLibraryAsync(st)">A la biblioteca</button>
-                                @if (st.Source == StructureSource.CubeKeeperPack)
-                                {
-                                    <button class="btn btn-ghost" disabled="@_busy" @onclick="() => RemoveStructureAsync(st)">Quitar</button>
-                                }
-                            }
-                        </td>
-                    </tr>
-                    @if (_placeFor == st)
-                    {
-                        <tr>
-                            <td colspan="3">
-                                @if (!IsLoaded(st))
-                                {
-                                    <p class="hint-warn small">
-                                        El servidor todavía no la tiene: los paquetes se leen al arrancar.
-                                        <button class="btn btn-primary" disabled="@_busy" @onclick="RestartAsync">Reiniciar el servidor ahora</button>
-                                    </p>
-                                }
-                                else if (Presence.Online.Count == 0)
-                                {
-                                    <p class="muted small">No hay nadie conectado. Entra en el juego y pulsa <strong>Actualizar</strong>.</p>
-                                }
-                                else
-                                {
-                                    <div class="form-row">
-                                        <label>Delante de
-                                            <select @bind="_placePlayer">
-                                                @foreach (var p in Presence.Online)
-                                                {
-                                                    <option value="@p.Name">@p.Name</option>
-                                                }
-                                            </select>
-                                        </label>
-                                        <label>Giro
-                                            <select @bind="_placeRotation">
-                                                <option value="0">Sin girar</option>
-                                                <option value="90">90°</option>
-                                                <option value="180">180°</option>
-                                                <option value="270">270°</option>
-                                            </select>
-                                        </label>
-                                        <label>Espejo
-                                            <select @bind="_placeMirror">
-                                                <option value="none">No</option>
-                                                <option value="x">Izquierda ↔ derecha (X)</option>
-                                                <option value="z">Delante ↔ detrás (Z)</option>
-                                                <option value="xz">Los dos</option>
-                                            </select>
-                                        </label>
-                                    </div>
-                                    <div class="actions">
-                                        <button class="btn btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_placePlayer))" @onclick="PlaceAsync">Colocar delante</button>
-                                        @if (st.Source == StructureSource.CubeKeeperPack)
-                                        {
-                                            <button class="btn" disabled="@(_busy || string.IsNullOrEmpty(_placePlayer))" @onclick="GiveBlockAsync">Solo el bloque configurado</button>
-                                        }
-                                        <button class="btn btn-ghost" @onclick="() => _placeFor = null">Cancelar</button>
-                                    </div>
-                                    <p class="muted small">
-                                        Mira hacia donde la quieras: queda delante de ti, a la altura de tus pies y centrada. Se guarda lo que
-                                        había en ese hueco y <strong>Deshacer</strong> lo deja como estaba (hasta que se reinicie el servidor).
-                                        @if (st.Source == StructureSource.CubeKeeperPack)
-                                        {
-                                            <span>«Solo el bloque» pone delante de ti un bloque de estructuras en modo Cargar con todo puesto y el contorno a la vista, para moverla o girarla antes (abrirlo pide creativo y ser operador; en supervivencia, un botón o una antorcha de redstone al lado la carga tal cual).</span>
-                                        }
-                                    </p>
-                                }
-                            </td>
-                        </tr>
-                    }
-                }
-            </tbody>
-        </table>
-    }
-    <div class="actions">
-        <button class="btn btn-ghost" disabled="@_busy" @onclick="RefreshStructuresAsync">Actualizar</button>
-    </div>
-
-    @if (IsLiveWorld)
-    {
-        <h3>Guardar una construcción de «@_structWorld»</h3>
-        @if (Presence.Online.Count == 0)
-        {
-            <p class="muted small">Entra en el juego y pulsa <strong>Actualizar</strong>: se guarda marcando dos esquinas con tu posición.</p>
-        }
-        else
-        {
-            <p class="muted small">
-                Con el bloque de estructuras: <strong>Darme un bloque de estructuras</strong> te lo pone en el inventario (hace falta
-                creativo y ser operador para usarlo). Ponlo junto a la construcción, modo <strong>Guardar</strong>, ajusta el tamaño
-                viendo el contorno y pulsa <strong>Guardar</strong>; luego <strong>Actualizar</strong> aquí.
-            </p>
-            <p class="muted small">
-                O sin bloque ni medir nada: ponte en una esquina de abajo de la construcción y pulsa
-                <strong>Esquina 1</strong>; ve a la esquina contraria y pulsa <strong>Esquina 2</strong>. Si la segunda la marcas
-                también abajo, sube el <strong>alto</strong> hasta cubrirla entera. Lo que se guarda es la caja entre las dos.
-            </p>
-            <div class="form-row">
-                <label>Jugador
-                    <select @bind="_markPlayer">
-                        @foreach (var p in Presence.Online)
-                        {
-                            <option value="@p.Name">@p.Name</option>
-                        }
-                    </select>
-                </label>
-            </div>
-            <div class="actions">
-                <button class="btn btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_markPlayer))" @onclick="GiveStructureBlockAsync">Darme un bloque de estructuras</button>
-            </div>
-            <div class="actions">
-                <button class="btn" disabled="@(_busy || string.IsNullOrEmpty(_markPlayer))" @onclick="() => MarkAsync(1)">Esquina 1: donde estoy</button>
-                <button class="btn" disabled="@(_busy || string.IsNullOrEmpty(_markPlayer))" @onclick="() => MarkAsync(2)">Esquina 2: donde estoy</button>
-            </div>
-            <p class="small">
-                Esquina 1: @(_corner1 is { } c1 ? $"{c1.Feet.X}, {c1.Feet.Y}, {c1.Feet.Z}" : "sin marcar") ·
-                Esquina 2: @(_corner2 is { } c2 ? $"{c2.Feet.X}, {c2.Feet.Y}, {c2.Feet.Z}" : "sin marcar")
-            </p>
-            @if (SaveBox is { } box)
-            {
-                <div class="form-row">
-                    <label>Alto (bloques) <input type="number" min="1" max="@StructurePlacement.MaxSaveSize.Y" @bind="_markHeight" /></label>
-                    <label>Nombre <input @bind="_saveName" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" placeholder="granja" /></label>
-                </div>
-                <p class="small">Caja de <strong>@box.SizeX × @box.SizeY × @box.SizeZ</strong> bloques (ancho × alto × fondo).</p>
-                @if (StructurePlacement.ValidateSaveBox(box) is { } boxError)
-                {
-                    <span class="validation-message">@boxError</span>
-                }
-                else if (_corner1!.Dimension != _corner2!.Dimension)
-                {
-                    <span class="validation-message">Las dos esquinas tienen que estar en la misma dimensión.</span>
-                }
-                @if (_saveName.Length > 0 && StructureFile.ValidateName(_saveName) is { } saveNameError)
-                {
-                    <span class="validation-message">@saveNameError</span>
-                }
-                <div class="actions">
-                    <button class="btn btn-primary" disabled="@(_busy || !CanSaveArea)" @onclick="SaveAreaAsync">Guardar</button>
-                </div>
-            }
-        }
-    }
-
-    <h3>Subir un .mcstructure a «@_structWorld»</h3>
-    <InputFile @key="_structInputKey" OnChange="OnStructureFile" accept=".mcstructure" disabled="@_busy" />
-    <label>Nombre en el juego <span class="muted small">(cubekeeper:…)</span>
-        <input @bind="_uploadName" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" />
-    </label>
-    @if (_uploadName.Length > 0 && StructureFile.ValidateName(_uploadName) is { } uploadNameError)
-    {
-        <span class="validation-message">@uploadNameError</span>
-    }
-    <div class="actions">
-        <button class="btn btn-primary" disabled="@(_busy || _structFile is null || StructureFile.ValidateName(_uploadName) is not null)" @onclick="UploadStructureAsync">Subir</button>
-    </div>
-
-    <details>
-        <summary>Cómo colocarla en el mundo principal</summary>
-        <ol class="small">
-            <li>Llévala a ese mundo y reinicia el servidor (los paquetes se leen al arrancar). La primera vez, la consola pregunta si descarga los paquetes del servidor: di que sí.</li>
-            <li>Entra en el juego, ponte donde la quieras y mira hacia ese lado.</li>
-            <li>Aquí, <strong>Colocar…</strong> → elige tu jugador, el giro y el espejo → <strong>Colocar delante</strong>. No hace falta creativo ni trucos. Si no queda bien, <strong>Deshacer</strong>, muévete y vuelve a colocarla.</li>
-            <li>Si prefieres ver el contorno antes: <strong>Solo el bloque configurado</strong> pone delante de ti un bloque de estructuras en modo Cargar con todo puesto. Ábrelo (en creativo y con permiso de operador), ajusta la posición o el giro y pulsa <strong>Cargar</strong>.</li>
-            <li>Lo que había en ese hueco se sustituye. Además de Deshacer, antes de llevarla se guardó una copia del mundo en Copias.</li>
-        </ol>
-    </details>
-</section>
-
-<div class="grid">
-    <section class="card">
-        <h2>Crear un mundo nuevo</h2>
-        <label>Nombre<input @bind="_newName" @bind:event="oninput" maxlength="@WorldNames.MaxLength" placeholder="Por ejemplo: Mundo de Lucía" /></label>
-        @if (_newName.Length > 0 && WorldNames.Validate(_newName) is { } nameError)
-        {
-            <span class="validation-message">@nameError</span>
-        }
-        <label>Semilla <span class="muted small">(opcional; vacía = aleatoria)</span><input @bind="_newSeed" maxlength="100" /></label>
-        <label>Modo de juego
-            <select @bind="_newMode">
-                <option value="survival">Supervivencia</option>
-                <option value="creative">Creativo</option>
-                <option value="adventure">Aventura</option>
-            </select>
-        </label>
-        <label>Dificultad
-            <select @bind="_newDifficulty">
-                <option value="peaceful">Pacífico</option>
-                <option value="easy">Fácil</option>
-                <option value="normal">Normal</option>
-                <option value="hard">Difícil</option>
-            </select>
-        </label>
-        <div class="actions">
-            <button class="btn btn-primary" disabled="@(_busy || WorldNames.Validate(_newName) is not null)" @onclick="CreateAsync">Crear y usar</button>
-        </div>
-        <p class="muted small">El servidor genera el mundo al arrancar con él.</p>
-    </section>
-
-    <section class="card">
-        <h2>Importar un mundo (.mcworld)</h2>
-        <p class="muted small">
-            Por ejemplo, un mundo exportado desde Minecraft o descargado de un Realm. Como mucho @(WorldService.MaxImportBytes / 1024 / 1024 / 1024) GB.
-        </p>
-        <InputFile @key="_fileInputKey" OnChange="OnWorldFile" accept=".mcworld,.zip" disabled="@_busy" />
-        <label>Nombre <span class="muted small">(opcional; si no, el del propio mundo)</span><input @bind="_importName" maxlength="@WorldNames.MaxLength" /></label>
-        <label class="check"><input type="checkbox" @bind="_importActivate" /> Usarlo ahora (reinicia el servidor)</label>
-        <div class="actions">
-            <button class="btn btn-primary" disabled="@(_busy || _importFile is null)" @onclick="ImportAsync">Importar</button>
-        </div>
-    </section>
-</div>
+</CascadingValue>
 
 @code {
-    private int _fileInputKey;
-    private IReadOnlyList<WorldInfo> _worlds = [];
-    private string _newName = string.Empty;
-    private string? _newSeed;
-    private string _newMode = "survival";
-    private string _newDifficulty = "normal";
-    private IBrowserFile? _importFile;
-    private string? _importName;
-    private bool _importActivate;
-    private string? _confirmDelete;
     private string? _message;
     private bool _messageIsError;
-    private bool _busy;
     private string? _busyText;
     private bool _offerRestart;
-    private string? _structWorld;
-    private IReadOnlyList<StructureInfo> _structures = [];
-    private string? _structError;
-    private StructureInfo? _copyFrom;
-    private string? _copyTo;
-    private string _copyName = string.Empty;
-    private IBrowserFile? _structFile;
-    private string _uploadName = string.Empty;
-    private int _structInputKey;
-    private string? _markPlayer;
-    private PlayerPosition? _corner1;
-    private PlayerPosition? _corner2;
-    private int _markHeight = 1;
-    private string _saveName = string.Empty;
-    private StructureInfo? _placeFor;
-    private string? _placePlayer;
-    private int _placeRotation;
-    private string _placeMirror = "none";
+
+    /// <summary>Mundos del servidor (se recargan tras cada acción).</summary>
+    public IReadOnlyList<WorldInfo> WorldList { get; private set; } = [];
+
+    /// <summary>Hay una acción en marcha: los botones se desactivan.</summary>
+    public bool Busy { get; private set; }
+
+    /// <summary>Sube tras cada acción, para que las secciones recarguen lo suyo.</summary>
+    public int Version { get; private set; }
 
     protected override async Task OnInitializedAsync()
     {
         Worlds.Changed += OnChanged;
-        Presence.Changed += OnPresenceChanged;
-        await LoadAsync();
-        // Lo normal es sacar estructuras del mundo de pruebas.
-        _structWorld = _worlds.FirstOrDefault(w => w.IsTestWorld && w.Size > 0)?.Name ?? _worlds.FirstOrDefault(w => w.Size > 0)?.Name;
-        await LoadStructuresAsync();
+        WorldList = await Worlds.ListAsync();
     }
 
-    private async Task LoadAsync() => _worlds = await Worlds.ListAsync();
-
-    private async Task LoadStructuresAsync()
+    /// <summary>
+    /// Ejecuta una acción de una sección: desactiva los botones, enseña <paramref name="busyText"/> y al terminar el
+    /// mensaje <paramref name="ok"/> (o el error), y recarga los mundos.
+    /// </summary>
+    public async Task RunAsync(Func<Task> action, string? ok, string busyText)
     {
-        _structError = null;
-        if (_structWorld is null)
-        {
-            _structures = [];
-            return;
-        }
-        try
-        {
-            _structures = await Structures.ListAsync(_structWorld);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            Logger.LogWarning(ex, "No se pudieron leer las estructuras de {World}", _structWorld);
-            _structures = [];
-            _structError = "No se han podido leer las estructuras de este mundo.";
-        }
-    }
-
-    private async Task OnStructWorldChanged(ChangeEventArgs e)
-    {
-        _structWorld = e.Value?.ToString();
-        _copyFrom = null;
-        await LoadStructuresAsync();
-    }
-
-    private string StructureUrl(StructureInfo st) =>
-        $"/mundos/estructura?world={Uri.EscapeDataString(_structWorld ?? string.Empty)}&id={Uri.EscapeDataString(st.Id)}&source={st.Source}";
-
-    private string PreviewUrl(StructureInfo st) =>
-        $"/mundos/estructura/vista?world={Uri.EscapeDataString(_structWorld ?? string.Empty)}&id={Uri.EscapeDataString(st.Id)}&source={st.Source}&v={st.Bytes}";
-
-    private Task ToLibraryAsync(StructureInfo st)
-    {
-        var world = _structWorld!;
-        var name = st.ShortName;
-        return RunAsync(async () =>
-        {
-            await Library.AddFromWorldAsync(world, st.Id, st.Source, name);
-            await AuditAsync("structure.library.add", name, $"{st.Id} de «{world}»");
-        }, $"«{st.Id}» guardada en la biblioteca como «{name}».", "Guardando en la biblioteca…");
-    }
-
-    private void StartCopy(StructureInfo st)
-    {
-        _copyFrom = st;
-        _copyName = st.ShortName;
-        // Por defecto, el mundo al que se vuelve desde el de pruebas (o el activo, si es otro).
-        _copyTo = Worlds.TestWorld?.ReturnWorld
-            ?? _worlds.FirstOrDefault(w => w.IsActive && w.Name != _structWorld && w.Size > 0)?.Name
-            ?? _worlds.FirstOrDefault(w => w.Name != _structWorld && !w.IsTestWorld && w.Size > 0)?.Name
-            ?? _structWorld;
-    }
-
-    private Task CopyAsync()
-    {
-        var from = _copyFrom!;
-        var to = _copyTo!;
-        var name = _copyName;
-        return RunAsync(async () =>
-        {
-            var id = await Structures.CopyAsync(_structWorld!, from.Id, from.Source, to, name);
-            await AuditAsync("structure.copy", $"{_structWorld}/{from.Id}", $"a «{to}» como {id}");
-            _copyFrom = null;
-            AfterPackChange(to, $"«{from.Id}» llevada a «{to}» como {id}.");
-        }, null, "Guardando copia del mundo de destino y copiando la estructura…");
-    }
-
-    /// <summary>El mundo elegido es el que está en marcha.</summary>
-    private bool IsLiveWorld =>
-        Server.Snapshot.Status.IsProcessAlive() && _structWorld is not null && _worlds.Any(w => w.IsActive && w.Name == _structWorld);
-
-    private BlockBox? SaveBox => _corner1 is { } a && _corner2 is { } b ? StructurePlacement.Between(a.Feet, b.Feet, _markHeight) : null;
-
-    private bool CanSaveArea =>
-        SaveBox is { } box && StructurePlacement.ValidateSaveBox(box) is null && _corner1!.Dimension == _corner2!.Dimension &&
-        StructureFile.ValidateName(_saveName) is null;
-
-    private Task GiveStructureBlockAsync()
-    {
-        var player = _markPlayer!;
-        return RunAsync(async () =>
-        {
-            await Placer.GiveStructureBlockAsync(player);
-            await AuditAsync("structure.give", player);
-        }, $"Bloque de estructuras en el inventario de {player}.", "Dando el bloque…");
-    }
-
-    private Task MarkAsync(int corner)
-    {
-        var player = _markPlayer!;
-        return RunAsync(async () =>
-        {
-            var position = await Placer.WhereIsAsync(player);
-            if (corner == 1)
-            {
-                _corner1 = position;
-            }
-            else
-            {
-                _corner2 = position;
-            }
-            if (_corner1 is { } a && _corner2 is { } b)
-            {
-                _markHeight = Math.Abs(a.Feet.Y - b.Feet.Y) + 1;
-            }
-        }, null, "Mirando dónde estás…");
-    }
-
-    private Task SaveAreaAsync()
-    {
-        var box = SaveBox!;
-        var name = _saveName;
-        var dim = _corner1!.DimensionName;
-        return RunAsync(async () =>
-        {
-            var id = await Placer.SaveAreaAsync(name, dim, box);
-            await Placer.FlushAsync();
-            await AuditAsync("structure.save", id, $"{box.SizeX}×{box.SizeY}×{box.SizeZ} en {box.X} {box.Y} {box.Z}");
-            _corner1 = _corner2 = null;
-            _saveName = string.Empty;
-            _markHeight = 1;
-            _message = $"Guardada como {id}. Ya puedes llevarla a otro mundo.";
-        }, null, "Guardando la construcción…");
-    }
-
-    /// <summary>Con el servidor en marcha, le pide antes que escriba lo pendiente (lo recién guardado en el juego).</summary>
-    private Task RefreshStructuresAsync() => RunAsync(async () =>
-    {
-        if (IsLiveWorld)
-        {
-            await Placer.FlushAsync();
-        }
-    }, null, "Buscando estructuras…");
-
-    /// <summary>Solo en el mundo que está en marcha y si se conoce su tamaño.</summary>
-    private bool CanPlace(StructureInfo st) => st.Size is not null && IsLiveWorld;
-
-    /// <summary>Las del paquete solo existen para el servidor si el paquete es de antes del último arranque.</summary>
-    private bool IsLoaded(StructureInfo st) =>
-        st.Source == StructureSource.SavedInWorld ||
-        (Structures.PackChangedAt(_structWorld!) is { } changed && Server.Snapshot.StartedAt is { } started && changed < started);
-
-    private void StartPlace(StructureInfo st)
-    {
-        _placeFor = st;
-        _copyFrom = null;
-        _placeRotation = 0;
-        _placeMirror = "none";
-        if (_placePlayer is null || Presence.Online.All(p => p.Name != _placePlayer))
-        {
-            _placePlayer = Presence.Online.FirstOrDefault()?.Name;
-        }
-    }
-
-    private Task PlaceAsync()
-    {
-        var st = _placeFor!;
-        var player = _placePlayer!;
-        return RunAsync(async () =>
-        {
-            var record = await Placer.PlaceAsync(st.Id, st.Size!, player, _placeRotation, _placeMirror);
-            await AuditAsync("structure.place", st.Id, $"delante de {player} en {record.Box.X} {record.Box.Y} {record.Box.Z}, giro {_placeRotation}, espejo {_placeMirror}");
-            _placeFor = null;
-        }, $"«{st.Id}» colocada delante de {player}. Si no te gusta, pulsa Deshacer.", "Colocando la estructura…");
-    }
-
-    private Task GiveBlockAsync()
-    {
-        var st = _placeFor!;
-        var player = _placePlayer!;
-        return RunAsync(async () =>
-        {
-            await Placer.GiveBlockAsync(st.ShortName, player);
-            await AuditAsync("structure.block", st.Id, $"delante de {player}");
-            _placeFor = null;
-        }, $"Bloque de estructuras de «{st.Id}» puesto delante de {player}: ábrelo, ajusta y pulsa Cargar.", "Poniendo el bloque…");
-    }
-
-    private Task UndoPlacementAsync() => RunAsync(async () =>
-    {
-        var undone = await Placer.UndoAsync();
-        await AuditAsync("structure.undo", undone.StructureId, $"delante de {undone.Player}");
-    }, "Deshecho: el hueco está como antes.", "Deshaciendo…");
-
-    private void OnStructureFile(InputFileChangeEventArgs e)
-    {
-        _structFile = e.File;
-        if (_uploadName.Length == 0)
-        {
-            _uploadName = StructureFile.ToName(Path.GetFileNameWithoutExtension(e.File.Name));
-        }
-    }
-
-    private Task UploadStructureAsync()
-    {
-        var world = _structWorld!;
-        return RunAsync(async () =>
-        {
-            await using var stream = _structFile!.OpenReadStream(StructureService.MaxUploadBytes);
-            var id = await Structures.UploadAsync(world, stream, _uploadName);
-            await AuditAsync("structure.upload", world, $"{_structFile.Name} como {id}");
-            _structFile = null;
-            _uploadName = string.Empty;
-            _structInputKey++;
-            AfterPackChange(world, $"Estructura subida a «{world}» como {id}.");
-        }, null, "Guardando copia y subiendo la estructura…");
-    }
-
-    private Task RemoveStructureAsync(StructureInfo st)
-    {
-        var world = _structWorld!;
-        return RunAsync(async () =>
-        {
-            await Structures.RemoveAsync(world, st.Id);
-            await AuditAsync("structure.remove", $"{world}/{st.Id}");
-        }, $"«{st.Id}» quitada de «{world}».", "Quitando la estructura…");
-    }
-
-    /// <summary>Mensaje tras tocar el paquete de estructuras: si es el mundo en marcha, hay que reiniciar.</summary>
-    private void AfterPackChange(string world, string done)
-    {
-        var active = _worlds.FirstOrDefault(w => w.IsActive)?.Name;
-        if (world == active && Server.Snapshot.Status.IsProcessAlive())
-        {
-            _message = done + " Reinicia el servidor para poder cargarla en el juego.";
-            _offerRestart = true;
-        }
-        else
-        {
-            _message = done + " Estará disponible la próxima vez que se juegue en ese mundo.";
-        }
-    }
-
-    private Task RestartAsync() => RunAsync(async () =>
-    {
-        await Server.RestartAsync();
-        await AuditAsync("server.restart", null, "tras copiar una estructura");
-    }, "Servidor reiniciado.", "Reiniciando el servidor…");
-
-    private Task EnterTestAsync() => RunAsync(async () =>
-    {
-        await Worlds.EnterTestWorldAsync();
-        await AuditAsync("world.test.enter", WorldService.TestWorldName);
-    }, Server.Snapshot.Status.IsProcessAlive()
-        ? "Ahora estás en el mundo de pruebas: entra desde la consola como siempre."
-        : "Mundo de pruebas preparado: se usará al arrancar el servidor.", "Guardando copia y pasando al mundo de pruebas…");
-
-    private Task LeaveTestAsync()
-    {
-        var back = Worlds.TestWorld?.ReturnWorld;
-        return RunAsync(async () =>
-        {
-            await Worlds.LeaveTestWorldAsync();
-            await AuditAsync("world.test.leave", back);
-        }, $"De vuelta en «{back}».", "Guardando copia y volviendo al mundo de siempre…");
-    }
-
-    private void OnChanged() => _ = InvokeAsync(async () =>
-    {
-        await LoadAsync();
-        StateHasChanged();
-    });
-
-    private void OnWorldFile(InputFileChangeEventArgs e) => _importFile = e.File;
-
-    private Task SwitchAsync(string name) =>
-        RunAsync(async () =>
-        {
-            await Worlds.SwitchAsync(name);
-            await AuditAsync("world.switch", name);
-        }, $"Ahora se usa «{name}».", "Guardando copia y cambiando de mundo…");
-
-    private Task CreateAsync() => RunAsync(async () =>
-    {
-        await Worlds.CreateAsync(new NewWorldOptions(_newName.Trim(), _newSeed, _newMode, _newDifficulty));
-        await AuditAsync("world.create", _newName.Trim(), $"{_newMode}, {_newDifficulty}, semilla «{_newSeed}»");
-        _newName = string.Empty;
-        _newSeed = null;
-    }, $"Mundo «{_newName.Trim()}» preparado{(Server.Snapshot.Status.IsProcessAlive() ? ": el servidor se ha reiniciado con él" : ": se generará al arrancar")}.", "Creando el mundo…");
-
-    private Task ImportAsync() => RunAsync(async () =>
-    {
-        await using var stream = _importFile!.OpenReadStream(WorldService.MaxImportBytes);
-        var name = await Worlds.ImportAsync(stream, _importFile.Name, _importName, _importActivate);
-        await AuditAsync("world.import", name, _importFile.Name);
-        _message = _importActivate ? $"Mundo «{name}» importado y en uso." : $"Mundo «{name}» importado.";
-        _importFile = null;
-        _fileInputKey++;
-        _importName = null;
-    }, null, "Subiendo e importando el mundo… (puede tardar)");
-
-    private Task DeleteAsync(string name) => RunAsync(async () =>
-    {
-        await Worlds.DeleteAsync(name);
-        _confirmDelete = null;
-        await AuditAsync("world.delete", name);
-    }, $"Mundo «{name}» borrado (queda una copia en Copias).", "Guardando copia y borrando…");
-
-    private async Task RunAsync(Func<Task> action, string? ok, string busyText)
-    {
-        _busy = true;
+        Busy = true;
         _busyText = busyText;
         _message = null;
         _offerRestart = false;
@@ -769,30 +85,51 @@
         }
         finally
         {
-            _busy = false;
+            Busy = false;
             _busyText = null;
-            await LoadAsync();
-            await LoadStructuresAsync();
+            WorldList = await Worlds.ListAsync();
+            Version++;
+            StateHasChanged();
         }
     }
 
-    private void OnPresenceChanged() => _ = InvokeAsync(() =>
+    /// <summary>Mensaje de éxito puesto por la propia acción (cuando depende del resultado).</summary>
+    public void SetMessage(string message, bool offerRestart = false)
     {
-        OnParametersSet();
+        _message = message;
+        _messageIsError = false;
+        _offerRestart = offerRestart;
+    }
+
+    /// <summary>Apunta la acción en la auditoría con el usuario de la sesión.</summary>
+    public Task RecordAsync(string action, string? target = null, string? details = null) => AuditAsync(action, target, details);
+
+    /// <summary>Mensaje tras tocar el paquete de estructuras de un mundo: si es el que está en marcha, hay que reiniciar.</summary>
+    public void AfterPackChange(string world, string done)
+    {
+        var active = WorldList.FirstOrDefault(w => w.IsActive)?.Name;
+        if (world == active && Server.Snapshot.Status.IsProcessAlive())
+        {
+            SetMessage(done + " Reinicia el servidor para poder cargarla en el juego.", offerRestart: true);
+        }
+        else
+        {
+            SetMessage(done + " Estará disponible la próxima vez que se juegue en ese mundo.");
+        }
+    }
+
+    public Task RestartAsync() => RunAsync(async () =>
+    {
+        await Server.RestartAsync();
+        await AuditAsync("server.restart", null, "tras copiar una estructura");
+    }, "Servidor reiniciado.", "Reiniciando el servidor…");
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        WorldList = await Worlds.ListAsync();
+        Version++;
         StateHasChanged();
     });
 
-    protected override void OnParametersSet()
-    {
-        if (_markPlayer is null || Presence.Online.All(p => p.Name != _markPlayer))
-        {
-            _markPlayer = Presence.Online.FirstOrDefault()?.Name;
-        }
-    }
-
-    public void Dispose()
-    {
-        Worlds.Changed -= OnChanged;
-        Presence.Changed -= OnPresenceChanged;
-    }
+    public void Dispose() => Worlds.Changed -= OnChanged;
 }

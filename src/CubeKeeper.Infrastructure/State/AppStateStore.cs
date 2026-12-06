@@ -61,6 +61,9 @@ public sealed record AppState
 
     /// <summary>Sitios guardados para llevar a los jugadores, por mundo.</summary>
     public Dictionary<string, List<CubeKeeper.Core.Game.Waypoint>> Waypoints { get; init; } = [];
+
+    /// <summary>Por mundo: dónde estaba cada jugador al desconectarse.</summary>
+    public Dictionary<string, List<CubeKeeper.Infrastructure.Players.LastSeen>> LastSeen { get; init; } = [];
 }
 
 /// <summary>Ajustes de server.properties que cambia el mundo de pruebas, con el valor que tenían antes.</summary>

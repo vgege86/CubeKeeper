@@ -1,0 +1,51 @@
+@inject WorldService Worlds
+@inject IServerController Server
+@inject TimeProvider Time
+
+<section class="card">
+    <h2>Mundo de pruebas</h2>
+    @if (Worlds.TestWorld is { } test)
+    {
+        <p><span class="badge badge-busy small-badge">en uso</span> Estás en el mundo de pruebas desde @Format.When(test.Since, Time). Al volver se usará «@test.ReturnWorld» con sus ajustes de antes.</p>
+        <div class="actions">
+            <button class="btn btn-primary" disabled="@Host.Busy" @onclick="LeaveAsync">Volver a «@test.ReturnWorld»</button>
+        </div>
+    }
+    else
+    {
+        <p class="muted small">
+            Un mundo plano en creativo para probar construcciones y mecanismos sin tocar el de verdad: con trucos, siempre de
+            día, sin lluvia ni monstruos y sin perder nada al morir. Lo que construyas se conserva para la próxima vez.
+            Al entrar y al volver se guarda una copia y se reinicia el servidor, como al cambiar de mundo.
+        </p>
+        <div class="actions">
+            <button class="btn btn-primary" disabled="@Host.Busy" @onclick="EnterAsync">Ir al mundo de pruebas</button>
+        </div>
+    }
+</section>
+
+@code {
+    [CascadingParameter]
+    public WorldsPage Host { get; set; } = default!;
+
+    /// <summary>Pasa al mundo de pruebas (también desde «Usar este» en la lista).</summary>
+    public static Task EnterAsync(WorldsPage host, WorldService worlds, IServerController server) => host.RunAsync(async () =>
+    {
+        await worlds.EnterTestWorldAsync();
+        await host.RecordAsync("world.test.enter", WorldService.TestWorldName);
+    }, server.Snapshot.Status.IsProcessAlive()
+        ? "Ahora estás en el mundo de pruebas: entra desde la consola como siempre."
+        : "Mundo de pruebas preparado: se usará al arrancar el servidor.", "Guardando copia y pasando al mundo de pruebas…");
+
+    private Task EnterAsync() => EnterAsync(Host, Worlds, Server);
+
+    private Task LeaveAsync()
+    {
+        var back = Worlds.TestWorld?.ReturnWorld;
+        return Host.RunAsync(async () =>
+        {
+            await Worlds.LeaveTestWorldAsync();
+            await Host.RecordAsync("world.test.leave", back);
+        }, $"De vuelta en «{back}».", "Guardando copia y volviendo al mundo de siempre…");
+    }
+}

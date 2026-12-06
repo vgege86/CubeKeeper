@@ -7,6 +7,13 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 
 ---
 
+## Avisos de recursos
+
+| # | Prueba | Resultado esperado |
+|---|---|---|
+| 1 | Con un límite de memoria bajo en la app (por ejemplo 1 GB) y alguien jugando un rato | Llega «El servidor se está quedando sin memoria» |
+| 2 | Una granja con cientos de animales cargada 5 minutos | Llega «El servidor va al límite» (solo una vez hasta que baje del 70 %) |
+
 ## Biblioteca de estructuras y vistas previas
 
 | # | Prueba | Resultado esperado |
@@ -15,6 +22,7 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 | 2 | **A la biblioteca** en esa estructura y abrir **Biblioteca** | Aparece con su vista previa grande, el tamaño y «de «CubeKeeper pruebas»» |
 | 3 | Volver al mundo principal, **Llevar a un mundo…** → el principal y reiniciar | Aparece en Mundos → Estructuras como `cubekeeper:…` y se puede **Colocar…** |
 | 4 | Borrar el mundo de pruebas y volver a la Biblioteca | La estructura sigue ahí |
+| 4b | En **Colocar…**, elegir giro 90° y colocar | La vista previa gira en el sentido de las agujas del reloj (visto desde arriba) y la estructura queda en el juego como en el dibujo; con espejo, igual. Si no coincide, avisa: es lo primero que hay que ajustar |
 | 5 | Subir un `.mcstructure` bajado de Internet a la Biblioteca | Se ve su vista previa (las enormes, de más de 8 millones de bloques, salen «Sin vista previa», pero se pueden llevar igual) |
 
 ## Dónde están y teletransporte
@@ -28,6 +36,8 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 | 5 | Tocar el mapa en un punto lejano, sin altura, y Llevar | Aparece de pie sobre el suelo en esas X y Z, aunque haya montañas o agua |
 | 6 | Escribir una altura dentro de una montaña y Llevar | Error «No se pudo llevarle: …» con el motivo del juego (bloques en medio): no se mueve |
 | 7 | Con la Consola abierta mientras Dónde están está abierto | No se llena de líneas «querytarget» |
+| 8 | Con dos jugadores lejos, **Llevar a todos** a «Casa» | Los dos aparecen allí a la vez |
+| 9 | Que uno salga del juego y abrir Dónde están | En «Dónde se quedaron» sale donde estaba (aunque nadie tuviera la página abierta), y «Ver en el mapa» lo marca |
 
 ## Avisos con botones, BedrockConnect, sesiones y Dependabot
 

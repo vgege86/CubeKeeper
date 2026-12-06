@@ -1,0 +1,151 @@
+@implements IDisposable
+@inject StructurePlacer Placer
+@inject IPlayerPresence Presence
+
+<h3>Guardar una construcción de «@World»</h3>
+@if (Presence.Online.Count == 0)
+{
+    <p class="muted small">Entra en el juego y pulsa <strong>Actualizar</strong>: se guarda marcando dos esquinas con tu posición.</p>
+}
+else
+{
+    <p class="muted small">
+        Con el bloque de estructuras: <strong>Darme un bloque de estructuras</strong> te lo pone en el inventario (hace falta
+        creativo y ser operador para usarlo). Ponlo junto a la construcción, modo <strong>Guardar</strong>, ajusta el tamaño
+        viendo el contorno y pulsa <strong>Guardar</strong>; luego <strong>Actualizar</strong> aquí.
+    </p>
+    <p class="muted small">
+        O sin bloque ni medir nada: ponte en una esquina de abajo de la construcción y pulsa
+        <strong>Esquina 1</strong>; ve a la esquina contraria y pulsa <strong>Esquina 2</strong>. Si la segunda la marcas
+        también abajo, sube el <strong>alto</strong> hasta cubrirla entera. Lo que se guarda es la caja entre las dos.
+    </p>
+    <div class="form-row">
+        <label>Jugador
+            <select @bind="_player">
+                @foreach (var p in Presence.Online)
+                {
+                    <option value="@p.Name">@p.Name</option>
+                }
+            </select>
+        </label>
+    </div>
+    <div class="actions">
+        <button class="btn btn-primary" disabled="@(Host.Busy || string.IsNullOrEmpty(_player))" @onclick="GiveStructureBlockAsync">Darme un bloque de estructuras</button>
+    </div>
+    <div class="actions">
+        <button class="btn" disabled="@(Host.Busy || string.IsNullOrEmpty(_player))" @onclick="() => MarkAsync(1)">Esquina 1: donde estoy</button>
+        <button class="btn" disabled="@(Host.Busy || string.IsNullOrEmpty(_player))" @onclick="() => MarkAsync(2)">Esquina 2: donde estoy</button>
+    </div>
+    <p class="small">
+        Esquina 1: @(_corner1 is { } c1 ? $"{c1.Feet.X}, {c1.Feet.Y}, {c1.Feet.Z}" : "sin marcar") ·
+        Esquina 2: @(_corner2 is { } c2 ? $"{c2.Feet.X}, {c2.Feet.Y}, {c2.Feet.Z}" : "sin marcar")
+    </p>
+    @if (SaveBox is { } box)
+    {
+        <div class="form-row">
+            <label>Alto (bloques) <input type="number" min="1" max="@StructurePlacement.MaxSaveSize.Y" @bind="_height" /></label>
+            <label>Nombre <input @bind="_name" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" placeholder="granja" /></label>
+        </div>
+        <p class="small">Caja de <strong>@box.SizeX × @box.SizeY × @box.SizeZ</strong> bloques (ancho × alto × fondo).</p>
+        @if (StructurePlacement.ValidateSaveBox(box) is { } boxError)
+        {
+            <span class="validation-message">@boxError</span>
+        }
+        else if (_corner1!.Dimension != _corner2!.Dimension)
+        {
+            <span class="validation-message">Las dos esquinas tienen que estar en la misma dimensión.</span>
+        }
+        @if (_name.Length > 0 && StructureFile.ValidateName(_name) is { } nameError)
+        {
+            <span class="validation-message">@nameError</span>
+        }
+        <div class="actions">
+            <button class="btn btn-primary" disabled="@(Host.Busy || !CanSave)" @onclick="SaveAsync">Guardar</button>
+        </div>
+    }
+}
+
+@code {
+    private string? _player;
+    private PlayerPosition? _corner1;
+    private PlayerPosition? _corner2;
+    private int _height = 1;
+    private string _name = string.Empty;
+
+    [CascadingParameter]
+    public WorldsPage Host { get; set; } = default!;
+
+    /// <summary>El mundo en marcha (donde se guarda).</summary>
+    [Parameter, EditorRequired]
+    public string World { get; set; } = default!;
+
+    private BlockBox? SaveBox => _corner1 is { } a && _corner2 is { } b ? StructurePlacement.Between(a.Feet, b.Feet, _height) : null;
+
+    private bool CanSave =>
+        SaveBox is { } box && StructurePlacement.ValidateSaveBox(box) is null && _corner1!.Dimension == _corner2!.Dimension &&
+        StructureFile.ValidateName(_name) is null;
+
+    protected override void OnInitialized() => Presence.Changed += OnPresenceChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (_player is null || Presence.Online.All(p => p.Name != _player))
+        {
+            _player = Presence.Online.FirstOrDefault()?.Name;
+        }
+    }
+
+    private void OnPresenceChanged() => _ = InvokeAsync(() =>
+    {
+        OnParametersSet();
+        StateHasChanged();
+    });
+
+    private Task GiveStructureBlockAsync()
+    {
+        var player = _player!;
+        return Host.RunAsync(async () =>
+        {
+            await Placer.GiveStructureBlockAsync(player);
+            await Host.RecordAsync("structure.give", player);
+        }, $"Bloque de estructuras en el inventario de {player}.", "Dando el bloque…");
+    }
+
+    private Task MarkAsync(int corner)
+    {
+        var player = _player!;
+        return Host.RunAsync(async () =>
+        {
+            var position = await Placer.WhereIsAsync(player);
+            if (corner == 1)
+            {
+                _corner1 = position;
+            }
+            else
+            {
+                _corner2 = position;
+            }
+            if (_corner1 is { } a && _corner2 is { } b)
+            {
+                _height = Math.Abs(a.Feet.Y - b.Feet.Y) + 1;
+            }
+        }, null, "Mirando dónde estás…");
+    }
+
+    private Task SaveAsync()
+    {
+        var (box, name, dim) = (SaveBox!, _name, _corner1!.DimensionName);
+        return Host.RunAsync(async () =>
+        {
+            var id = await Placer.SaveAreaAsync(name, dim, box);
+            await Placer.FlushAsync();
+            await Host.RecordAsync("structure.save", id, $"{box.SizeX}×{box.SizeY}×{box.SizeZ} en {box.X} {box.Y} {box.Z}");
+            _corner1 = _corner2 = null;
+            _name = string.Empty;
+            _height = 1;
+            Host.SetMessage($"Guardada como {id}. Ya puedes llevarla a otro mundo.");
+        }, null, "Guardando la construcción…");
+    }
+
+    public void Dispose() => Presence.Changed -= OnPresenceChanged;
+}

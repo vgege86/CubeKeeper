@@ -84,4 +84,47 @@ public class TeleportServiceTests
         await teleport.DeleteAsync("CASA");
         Assert.Equal(["Mina"], (await teleport.ListAsync()).Select(w => w.Name));
     }
+
+    [Fact]
+    public async Task Live_positions_are_shared_and_remember_where_leavers_were()
+    {
+        await using var f = new SupervisorFixture();
+        var (teleport, positions, presence) = Create(f);
+        var backups = new BackupService(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), f.Paths,
+            Options.Create(new CubeKeeperOptions { DataPath = f.Root }), TimeProvider.System, NullLogger<BackupService>.Instance);
+        using var live = new LivePositions(positions, presence, f.Supervisor, backups, f.State, TimeProvider.System, NullLogger<LivePositions>.Instance);
+        var updates = 0;
+        live.Updated += () => updates++;
+
+        await live.RefreshAsync(); // parado: nada
+        Assert.Empty(live.Current);
+        Assert.Equal(0, updates);
+
+        await StartWithPlayersAsync(f);
+        await live.RefreshAsync();
+        Assert.Equal(["Papa", "Peque"], live.Current.Select(l => l.Name));
+        Assert.Equal(1, updates);
+
+        // Peque se va: queda apuntado dónde estaba.
+        presence.Online = presence.Online.Where(p => p.Name == "Papa").ToList();
+        var seen = 0;
+        live.LastSeenChanged += () => seen++;
+        await live.SaveLeaversAsync();
+        var last = Assert.Single(await live.LastSeenAsync());
+        Assert.Equal(("Peque", 0, 18, 64, -4), (last.Player, last.Dimension, last.X, last.Y, last.Z));
+        Assert.Equal(1, seen);
+        await live.SaveLeaversAsync(); // sin cambios: no se repite
+        Assert.Equal(1, seen);
+
+        // Todos a casa con una sola orden.
+        await teleport.SaveHereAsync("Casa", "Papa");
+        var casa = await teleport.AllToWaypointAsync("casa");
+        Assert.Equal("Casa", casa.Name);
+        Assert.Contains("execute in overworld run tp @a 10 64 -4 true", StructurePlacerTests.Commands(f));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => teleport.AllToWaypointAsync("Nada"));
+
+        using (live.Watch())
+        {
+        }
+    }
 }

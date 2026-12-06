@@ -1,0 +1,53 @@
+@inject WorldService Worlds
+@inject IServerController Server
+
+<section class="card">
+    <h2>Crear un mundo nuevo</h2>
+    <label>Nombre<input @bind="_name" @bind:event="oninput" maxlength="@WorldNames.MaxLength" placeholder="Por ejemplo: Mundo de Lucía" /></label>
+    @if (_name.Length > 0 && WorldNames.Validate(_name) is { } nameError)
+    {
+        <span class="validation-message">@nameError</span>
+    }
+    <label>Semilla <span class="muted small">(opcional; vacía = aleatoria)</span><input @bind="_seed" maxlength="100" /></label>
+    <label>Modo de juego
+        <select @bind="_mode">
+            <option value="survival">Supervivencia</option>
+            <option value="creative">Creativo</option>
+            <option value="adventure">Aventura</option>
+        </select>
+    </label>
+    <label>Dificultad
+        <select @bind="_difficulty">
+            <option value="peaceful">Pacífico</option>
+            <option value="easy">Fácil</option>
+            <option value="normal">Normal</option>
+            <option value="hard">Difícil</option>
+        </select>
+    </label>
+    <div class="actions">
+        <button class="btn btn-primary" disabled="@(Host.Busy || WorldNames.Validate(_name) is not null)" @onclick="CreateAsync">Crear y usar</button>
+    </div>
+    <p class="muted small">El servidor genera el mundo al arrancar con él.</p>
+</section>
+
+@code {
+    private string _name = string.Empty;
+    private string? _seed;
+    private string _mode = "survival";
+    private string _difficulty = "normal";
+
+    [CascadingParameter]
+    public WorldsPage Host { get; set; } = default!;
+
+    private Task CreateAsync()
+    {
+        var name = _name.Trim();
+        return Host.RunAsync(async () =>
+        {
+            await Worlds.CreateAsync(new NewWorldOptions(name, _seed, _mode, _difficulty));
+            await Host.RecordAsync("world.create", name, $"{_mode}, {_difficulty}, semilla «{_seed}»");
+            _name = string.Empty;
+            _seed = null;
+        }, $"Mundo «{name}» preparado{(Server.Snapshot.Status.IsProcessAlive() ? ": el servidor se ha reiniciado con él" : ": se generará al arrancar")}.", "Creando el mundo…");
+    }
+}

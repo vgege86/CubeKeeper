@@ -1,0 +1,129 @@
+@implements IDisposable
+@inject StructurePlacer Placer
+@inject IPlayerPresence Presence
+
+@if (!Loaded)
+{
+    <p class="hint-warn small">
+        El servidor todavía no la tiene: los paquetes se leen al arrancar.
+        <button class="btn btn-primary" disabled="@Host.Busy" @onclick="Host.RestartAsync">Reiniciar el servidor ahora</button>
+    </p>
+}
+else if (Presence.Online.Count == 0)
+{
+    <p class="muted small">No hay nadie conectado. Entra en el juego y pulsa <strong>Actualizar</strong>.</p>
+}
+else
+{
+    <div class="form-row">
+        <label>Delante de
+            <select @bind="_player">
+                @foreach (var p in Presence.Online)
+                {
+                    <option value="@p.Name">@p.Name</option>
+                }
+            </select>
+        </label>
+        <label>Giro
+            <select @bind="_rotation">
+                <option value="0">Sin girar</option>
+                <option value="90">90°</option>
+                <option value="180">180°</option>
+                <option value="270">270°</option>
+            </select>
+        </label>
+        <label>Espejo
+            <select @bind="_mirror">
+                <option value="none">No</option>
+                <option value="x">Izquierda ↔ derecha (X)</option>
+                <option value="z">Delante ↔ detrás (Z)</option>
+                <option value="xz">Los dos</option>
+            </select>
+        </label>
+    </div>
+    @if (StructureBlocks.CanPreview(Structure.Size))
+    {
+        <figure class="place-preview">
+            <img class="struct-preview" src="@PreviewUrl(Structure, _rotation, _mirror)" alt="Cómo quedará @Structure.Id con ese giro y espejo" />
+            <figcaption class="muted small">Así quedará, vista desde el sureste: el norte queda arriba a la derecha.</figcaption>
+        </figure>
+    }
+    <div class="actions">
+        <button class="btn btn-primary" disabled="@(Host.Busy || string.IsNullOrEmpty(_player))" @onclick="PlaceAsync">Colocar delante</button>
+        @if (Structure.Source == StructureSource.CubeKeeperPack)
+        {
+            <button class="btn" disabled="@(Host.Busy || string.IsNullOrEmpty(_player))" @onclick="GiveBlockAsync">Solo el bloque configurado</button>
+        }
+        <button class="btn btn-ghost" @onclick="OnClose">Cancelar</button>
+    </div>
+    <p class="muted small">
+        Mira hacia donde la quieras: queda delante de ti, a la altura de tus pies y centrada. Se guarda lo que
+        había en ese hueco y <strong>Deshacer</strong> lo deja como estaba (hasta que se reinicie el servidor).
+        @if (Structure.Source == StructureSource.CubeKeeperPack)
+        {
+            <span>«Solo el bloque» pone delante de ti un bloque de estructuras en modo Cargar con todo puesto y el contorno a la vista, para moverla o girarla antes (abrirlo pide creativo y ser operador; en supervivencia, un botón o una antorcha de redstone al lado la carga tal cual).</span>
+        }
+    </p>
+}
+
+@code {
+    private string? _player;
+    private int _rotation;
+    private string _mirror = "none";
+
+    [CascadingParameter]
+    public WorldsPage Host { get; set; } = default!;
+
+    [Parameter, EditorRequired]
+    public StructureInfo Structure { get; set; } = default!;
+
+    /// <summary>El servidor ya puede cargarla (si es del paquete, hace falta haber reiniciado después de copiarla).</summary>
+    [Parameter]
+    public bool Loaded { get; set; }
+
+    [Parameter, EditorRequired]
+    public Func<StructureInfo, int, string, string> PreviewUrl { get; set; } = default!;
+
+    [Parameter]
+    public EventCallback OnClose { get; set; }
+
+    protected override void OnInitialized() => Presence.Changed += OnPresenceChanged;
+
+    protected override void OnParametersSet()
+    {
+        if (_player is null || Presence.Online.All(p => p.Name != _player))
+        {
+            _player = Presence.Online.FirstOrDefault()?.Name;
+        }
+    }
+
+    private void OnPresenceChanged() => _ = InvokeAsync(() =>
+    {
+        OnParametersSet();
+        StateHasChanged();
+    });
+
+    private Task PlaceAsync()
+    {
+        var (st, player, rotation, mirror) = (Structure, _player!, _rotation, _mirror);
+        return Host.RunAsync(async () =>
+        {
+            var record = await Placer.PlaceAsync(st.Id, st.Size!, player, rotation, mirror);
+            await Host.RecordAsync("structure.place", st.Id, $"delante de {player} en {record.Box.X} {record.Box.Y} {record.Box.Z}, giro {rotation}, espejo {mirror}");
+            await OnClose.InvokeAsync();
+        }, $"«{st.Id}» colocada delante de {player}. Si no te gusta, pulsa Deshacer.", "Colocando la estructura…");
+    }
+
+    private Task GiveBlockAsync()
+    {
+        var (st, player) = (Structure, _player!);
+        return Host.RunAsync(async () =>
+        {
+            await Placer.GiveBlockAsync(st.ShortName, player);
+            await Host.RecordAsync("structure.block", st.Id, $"delante de {player}");
+            await OnClose.InvokeAsync();
+        }, $"Bloque de estructuras de «{st.Id}» puesto delante de {player}: ábrelo, ajusta y pulsa Cargar.", "Poniendo el bloque…");
+    }
+
+    public void Dispose() => Presence.Changed -= OnPresenceChanged;
+}
