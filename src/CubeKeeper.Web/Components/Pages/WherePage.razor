@@ -1,0 +1,502 @@
+@page "/donde"
+@rendermode InteractiveServer
+@inherits AuditedPage
+@implements IAsyncDisposable
+@using System.Globalization
+@using CubeKeeper.Core.Game
+@using CubeKeeper.Core.Worlds
+@using CubeKeeper.Infrastructure.Game
+@using CubeKeeper.Infrastructure.Players
+@inject PlayerPositionService Positions
+@inject TeleportService Teleports
+@inject IServerController Server
+@inject IPlayerPresence Presence
+@inject IJSRuntime JS
+@inject ILogger<WherePage> Logger
+
+<PageTitle>Dónde están · CubeKeeper</PageTitle>
+
+<h1>Dónde están</h1>
+
+@if (_message is not null)
+{
+    <p class="alert @(_messageIsError ? "alert-error" : "alert-ok")" role="status">@_message</p>
+}
+
+@if (!Server.Snapshot.Status.IsProcessAlive())
+{
+    <p class="muted">El servidor está parado.</p>
+}
+else
+{
+    <section class="card">
+        <div class="card-head">
+            <h2>Mapa en vivo</h2>
+            <div class="dim-tabs" role="group" aria-label="Dimensión">
+                @foreach (var (id, _, label) in Teleport.Dimensions)
+                {
+                    var count = _locations.Count(l => l.Position.Dimension == id);
+                    <button class="btn btn-ghost" aria-pressed="@(_dimension == id ? "true" : "false")" @onclick="() => _dimension = id">
+                        @label@(count > 0 ? $" ({count})" : "")
+                    </button>
+                }
+            </div>
+        </div>
+        @{ var view = BuildView(); }
+        <svg class="live-map" @ref="_svg" viewBox="@view.ViewBox" preserveAspectRatio="xMidYMid meet" @onclick="OnMapClick"
+             role="img" aria-label="Mapa de los jugadores visto desde arriba, con el norte arriba">
+            @foreach (var x in view.GridX)
+            {
+                <line class="@(x == 0 ? "axis" : "grid-line")" x1="@F(x)" y1="@F(view.MinZ)" x2="@F(x)" y2="@F(view.MaxZ)" stroke-width="@F(view.Stroke)" />
+                @Label("grid-label", x + view.Stroke * 2, view.MinZ + view.Font, view.Font * 0.8, x.ToString(CultureInfo.InvariantCulture))
+            }
+            @foreach (var z in view.GridZ)
+            {
+                <line class="@(z == 0 ? "axis" : "grid-line")" x1="@F(view.MinX)" y1="@F(z)" x2="@F(view.MaxX)" y2="@F(z)" stroke-width="@F(view.Stroke)" />
+                @Label("grid-label", view.MinX + view.Stroke * 2, z - view.Stroke * 2, view.Font * 0.8, z.ToString(CultureInfo.InvariantCulture))
+            }
+            @Label("grid-label", (view.MinX + view.MaxX) / 2, view.MinZ + view.Font * 2, view.Font, "N", anchor: "middle")
+            @foreach (var w in _waypoints.Where(w => w.Dimension == _dimension))
+            {
+                var r = view.Marker;
+                <polygon class="waypoint" points="@F(w.X + 0.5) @F(w.Z + 0.5 - r) @F(w.X + 0.5 + r) @F(w.Z + 0.5) @F(w.X + 0.5) @F(w.Z + 0.5 + r) @F(w.X + 0.5 - r) @F(w.Z + 0.5)" stroke-width="@F(view.Stroke)" />
+                @Label("waypoint-label", w.X + 0.5 + r * 1.4, w.Z + 0.5 + r * 0.4, view.Font, w.Name, strokeWidth: view.Stroke * 2)
+            }
+            @foreach (var l in _locations.Where(l => l.Position.Dimension == _dimension))
+            {
+                var r = view.Marker;
+                var (dx, dz) = Direction(l.Position.Facing);
+                var cx = l.Position.X;
+                var cz = l.Position.Z;
+                <circle class="player" cx="@F(cx)" cy="@F(cz)" r="@F(r)" stroke-width="@F(view.Stroke)" />
+                <line class="axis" x1="@F(cx)" y1="@F(cz)" x2="@F(cx + dx * r * 2)" y2="@F(cz + dz * r * 2)" stroke-width="@F(view.Stroke * 2)" />
+                @Label("player-label", cx + r * 1.4, cz - r * 1.2, view.Font * 1.1, l.Name, strokeWidth: view.Stroke * 2)
+            }
+            @if (_targetX is { } tx && _targetZ is { } tz && _targetDimension == _dimension)
+            {
+                <circle class="target" cx="@F(tx + 0.5)" cy="@F(tz + 0.5)" r="@F(view.Marker * 1.2)" stroke-width="@F(view.Stroke * 2)" />
+            }
+        </svg>
+        <p class="muted small">
+            Visto desde arriba, con el norte arriba; se actualiza cada @RefreshSeconds segundos.
+            Toca el mapa para elegir un punto y llevar allí a alguien (abajo).
+            @if (_locations.Count == 0) {<strong> No hay nadie conectado.</strong>}
+        </p>
+    </section>
+
+    <div class="grid">
+        <section class="card">
+            <h2>Jugadores</h2>
+            @if (_locations.Count == 0)
+            {
+                <p class="muted">No hay nadie conectado.</p>
+            }
+            else
+            {
+                <table class="table">
+                    <thead><tr><th>Jugador</th><th>Dónde</th><th></th></tr></thead>
+                    <tbody>
+                        @foreach (var l in _locations)
+                        {
+                            var feet = l.Position.Feet;
+                            <tr>
+                                <td><strong>@l.Name</strong></td>
+                                <td>@Teleport.DimensionLabel(l.Position.Dimension) · @feet.X, @feet.Y, @feet.Z <span class="muted small">(mira al @FacingLabel(l.Position.Facing))</span></td>
+                                <td class="row-actions">
+                                    <select class="inline-select" aria-label="Llevar a @l.Name a" value="@(Destination(l.Name) ?? "")" @onchange="e => _destination[l.Name] = e.Value?.ToString() ?? string.Empty">
+                                        <option value="">Llevar a…</option>
+                                        @foreach (var w in _waypoints)
+                                        {
+                                            <option value="@("w:" + w.Name)">@w.Name</option>
+                                        }
+                                        @foreach (var other in _locations.Where(o => o.Name != l.Name))
+                                        {
+                                            <option value="@("p:" + other.Name)">junto a @other.Name</option>
+                                        }
+                                    </select>
+                                    <button class="btn" disabled="@(_busy || string.IsNullOrEmpty(Destination(l.Name)))" @onclick="() => SendAsync(l.Name)">Llevar</button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+                <div class="form-row">
+                    <label>Guardar dónde está
+                        <select @bind="_herePlayer">
+                            @foreach (var l in _locations)
+                            {
+                                <option value="@l.Name">@l.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <label>como <input @bind="_hereName" @bind:event="oninput" maxlength="@Waypoint.MaxNameLength" placeholder="Casa" /></label>
+                </div>
+                <div class="actions">
+                    <button class="btn" disabled="@(_busy || Teleport.ValidateWaypointName(_hereName) is not null || string.IsNullOrEmpty(_herePlayer))" @onclick="SaveHereAsync">Guardar sitio</button>
+                </div>
+            }
+        </section>
+
+        <section class="card">
+            <h2>Llevar a unas coordenadas</h2>
+            <div class="form-row">
+                <label>Jugador
+                    <select @bind="_coordPlayer">
+                        @foreach (var l in _locations)
+                        {
+                            <option value="@l.Name">@l.Name</option>
+                        }
+                    </select>
+                </label>
+                <label>Dimensión
+                    <select @bind="_targetDimension">
+                        @foreach (var (id, _, label) in Teleport.Dimensions)
+                        {
+                            <option value="@id">@label</option>
+                        }
+                    </select>
+                </label>
+            </div>
+            <div class="form-row">
+                <label>X <input type="number" @bind="_targetX" /></label>
+                <label>Y <span class="muted small">(vacía = sobre el suelo)</span><input type="number" @bind="_targetY" /></label>
+                <label>Z <input type="number" @bind="_targetZ" /></label>
+            </div>
+            <div class="actions">
+                <button class="btn btn-primary" disabled="@(_busy || string.IsNullOrEmpty(_coordPlayer) || _targetX is null || _targetZ is null)" @onclick="ToCoordinatesAsync">Llevar</button>
+            </div>
+            <p class="muted small">
+                Sin altura, le deja de pie sobre el suelo (solo en la superficie). Con altura, el juego no le mueve si ahí hay
+                bloques, para que no acabe dentro de una pared. Las coordenadas son las que se ven en el juego (X, Y, Z).
+            </p>
+        </section>
+    </div>
+
+    <section class="card">
+        <h2>Sitios guardados</h2>
+        <p class="muted small">De este mundo. Sirven para llevar a alguien con un clic (por ejemplo, a casa si se pierde).</p>
+        @if (_waypoints.Count > 0)
+        {
+            <table class="table">
+                <thead><tr><th>Sitio</th><th>Dónde</th><th></th></tr></thead>
+                <tbody>
+                    @foreach (var w in _waypoints)
+                    {
+                        <tr>
+                            <td><strong>@w.Name</strong></td>
+                            <td>@Teleport.DimensionLabel(w.Dimension) · @w.X, @w.Y, @w.Z</td>
+                            <td class="row-actions"><button class="btn btn-ghost" disabled="@_busy" @onclick="() => DeleteAsync(w.Name)">Borrar</button></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        }
+        <details>
+            <summary>Añadir un sitio con coordenadas</summary>
+            <div class="form-row">
+                <label>Nombre <input @bind="_newName" maxlength="@Waypoint.MaxNameLength" /></label>
+                <label>Dimensión
+                    <select @bind="_newDimension">
+                        @foreach (var (id, _, label) in Teleport.Dimensions)
+                        {
+                            <option value="@id">@label</option>
+                        }
+                    </select>
+                </label>
+                <label>X <input type="number" @bind="_newX" /></label>
+                <label>Y <input type="number" @bind="_newY" /></label>
+                <label>Z <input type="number" @bind="_newZ" /></label>
+            </div>
+            <div class="actions">
+                <button class="btn" disabled="@(_busy || Teleport.ValidateWaypointName(_newName) is not null)" @onclick="AddAsync">Añadir</button>
+            </div>
+        </details>
+    </section>
+}
+
+@code {
+    private const int RefreshSeconds = 5;
+    private ElementReference _svg;
+    private IJSObjectReference? _module;
+    private PeriodicTimer? _timer;
+    private readonly CancellationTokenSource _cts = new();
+    private IReadOnlyList<PlayerLocation> _locations = [];
+    private IReadOnlyList<Waypoint> _waypoints = [];
+    private readonly Dictionary<string, string> _destination = [];
+    private int _dimension;
+    private string? _herePlayer;
+    private string? _hereName;
+    private string? _coordPlayer;
+    private int _targetDimension;
+    private int? _targetX;
+    private int? _targetY;
+    private int? _targetZ;
+    private string? _newName;
+    private int _newDimension;
+    private int _newX;
+    private int _newY = 64;
+    private int _newZ;
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+    private bool _followedFirst;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Teleports.Changed += OnWaypointsChanged;
+        await RefreshAsync();
+        _timer = new PeriodicTimer(TimeSpan.FromSeconds(RefreshSeconds));
+        _ = LoopAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            try
+            {
+                _module = await JS.InvokeAsync<IJSObjectReference>("import", "./js/livemap.js");
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+
+    private async Task LoopAsync()
+    {
+        try
+        {
+            while (await _timer!.WaitForNextTickAsync(_cts.Token))
+            {
+                if (!_busy)
+                {
+                    await InvokeAsync(async () =>
+                    {
+                        await RefreshAsync();
+                        StateHasChanged();
+                    });
+                }
+            }
+        }
+        catch (OperationCanceledException)
+        {
+        }
+    }
+
+    private async Task RefreshAsync()
+    {
+        try
+        {
+            _waypoints = await Teleports.ListAsync(_cts.Token);
+            _locations = Presence.Online.Count == 0 ? [] : await Positions.LocateAllAsync(_cts.Token);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+        {
+            Logger.LogDebug(ex, "No se pudieron leer las posiciones");
+        }
+        if (!_followedFirst && _locations.Count > 0)
+        {
+            // Al abrir, la dimensión donde hay gente.
+            _dimension = _locations[0].Position.Dimension;
+            _targetDimension = _dimension;
+            _followedFirst = true;
+        }
+        _herePlayer = Keep(_herePlayer);
+        _coordPlayer = Keep(_coordPlayer);
+    }
+
+    private string? Keep(string? player) =>
+        player is not null && _locations.Any(l => l.Name == player) ? player : _locations.FirstOrDefault()?.Name;
+
+    private void OnWaypointsChanged() => _ = InvokeAsync(async () =>
+    {
+        _waypoints = await Teleports.ListAsync();
+        StateHasChanged();
+    });
+
+    private string? Destination(string player) => _destination.TryGetValue(player, out var d) ? d : null;
+
+    private async Task OnMapClick(MouseEventArgs e)
+    {
+        if (_module is null)
+        {
+            return;
+        }
+        var point = await _module.InvokeAsync<int[]?>("toWorld", _svg, e.ClientX, e.ClientY);
+        if (point is { Length: 2 })
+        {
+            _targetX = point[0];
+            _targetZ = point[1];
+            _targetY = null;
+            _targetDimension = _dimension;
+        }
+    }
+
+    private Task SendAsync(string player)
+    {
+        var destination = Destination(player)!;
+        return RunAsync(async () =>
+        {
+            if (destination.StartsWith("w:", StringComparison.Ordinal))
+            {
+                var w = await Teleports.ToWaypointAsync(player, destination[2..]);
+                await AuditAsync("game.teleport", player, $"a «{w.Name}»");
+                _message = $"{player} llevado a «{w.Name}».";
+            }
+            else
+            {
+                var target = destination[2..];
+                await Teleports.ToPlayerAsync(player, target);
+                await AuditAsync("game.teleport", player, $"junto a {target}");
+                _message = $"{player} llevado junto a {target}.";
+            }
+            _destination.Remove(player);
+        });
+    }
+
+    private Task ToCoordinatesAsync()
+    {
+        var player = _coordPlayer!;
+        var (dim, x, y, z) = (_targetDimension, _targetX!.Value, _targetY, _targetZ!.Value);
+        return RunAsync(async () =>
+        {
+            await Teleports.ToCoordinatesAsync(player, dim, x, y, z);
+            var where = $"{x}, {(y is { } h ? h.ToString(CultureInfo.InvariantCulture) : "suelo")}, {z} ({Teleport.DimensionLabel(dim)})";
+            await AuditAsync("game.teleport", player, $"a {where}");
+            _message = $"{player} llevado a {where}.";
+        });
+    }
+
+    private Task SaveHereAsync()
+    {
+        var player = _herePlayer!;
+        var name = _hereName!;
+        return RunAsync(async () =>
+        {
+            var w = await Teleports.SaveHereAsync(name, player);
+            await AuditAsync("game.waypoint.save", w.Name, $"{w.X} {w.Y} {w.Z} ({w.DimensionName})");
+            _message = $"Sitio «{w.Name}» guardado donde está {player} ({w.X}, {w.Y}, {w.Z}).";
+            _hereName = null;
+        });
+    }
+
+    private Task AddAsync()
+    {
+        var name = _newName!;
+        return RunAsync(async () =>
+        {
+            var w = await Teleports.AddAsync(name, _newDimension, _newX, _newY, _newZ);
+            await AuditAsync("game.waypoint.save", w.Name, $"{w.X} {w.Y} {w.Z} ({w.DimensionName})");
+            _message = $"Sitio «{w.Name}» guardado.";
+            _newName = null;
+        });
+    }
+
+    private Task DeleteAsync(string name) => RunAsync(async () =>
+    {
+        await Teleports.DeleteAsync(name);
+        await AuditAsync("game.waypoint.delete", name);
+        _message = $"Sitio «{name}» borrado.";
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        _busy = true;
+        _message = null;
+        try
+        {
+            await action();
+            _messageIsError = false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or TimeoutException)
+        {
+            _message = ex.Message;
+            _messageIsError = true;
+        }
+        finally
+        {
+            _busy = false;
+            await RefreshAsync();
+        }
+    }
+
+    /// <summary>Texto de SVG (Razor reserva la etiqueta «text» para otra cosa). El contenido va escapado.</summary>
+    private static MarkupString Label(string cls, double x, double y, double size, string content, string? anchor = null, double? strokeWidth = null) =>
+        new($"<text class=\"{cls}\" x=\"{F(x)}\" y=\"{F(y)}\" font-size=\"{F(size)}\"" +
+            (anchor is null ? "" : $" text-anchor=\"{anchor}\"") +
+            (strokeWidth is { } sw ? $" stroke-width=\"{F(sw)}\"" : "") +
+            $">{System.Net.WebUtility.HtmlEncode(content)}</text>");
+
+    private static string F(double v) => v.ToString("0.##", CultureInfo.InvariantCulture);
+
+    private static (double X, double Z) Direction(Facing facing) => facing switch
+    {
+        Facing.South => (0, 1),
+        Facing.North => (0, -1),
+        Facing.East => (1, 0),
+        _ => (-1, 0),
+    };
+
+    private static string FacingLabel(Facing facing) => facing switch
+    {
+        Facing.South => "sur",
+        Facing.North => "norte",
+        Facing.East => "este",
+        _ => "oeste",
+    };
+
+    private sealed record MapView(double MinX, double MinZ, double MaxX, double MaxZ, double Stroke, double Font, double Marker, IReadOnlyList<int> GridX, IReadOnlyList<int> GridZ)
+    {
+        public string ViewBox => $"{F(MinX)} {F(MinZ)} {F(MaxX - MinX)} {F(MaxZ - MinZ)}";
+    }
+
+    /// <summary>Encuadre que abarca a los jugadores y sitios de la dimensión (mínimo 64 bloques), con una cuadrícula.</summary>
+    private MapView BuildView()
+    {
+        var points = _locations.Where(l => l.Position.Dimension == _dimension).Select(l => (l.Position.X, l.Position.Z))
+            .Concat(_waypoints.Where(w => w.Dimension == _dimension).Select(w => (X: w.X + 0.5, Z: w.Z + 0.5)))
+            .ToList();
+        if (_targetX is { } tx && _targetZ is { } tz && _targetDimension == _dimension)
+        {
+            points.Add((tx + 0.5, tz + 0.5));
+        }
+        if (points.Count == 0)
+        {
+            points.Add((0, 0));
+        }
+        var cx = (points.Min(p => p.X) + points.Max(p => p.X)) / 2;
+        var cz = (points.Min(p => p.Z) + points.Max(p => p.Z)) / 2;
+        var span = Math.Max(64, Math.Max(points.Max(p => p.X) - points.Min(p => p.X), points.Max(p => p.Z) - points.Min(p => p.Z)) * 1.3 + 16);
+        var (minX, maxX, minZ, maxZ) = (cx - span / 2, cx + span / 2, cz - span / 2, cz + span / 2);
+        var step = new[] { 8, 16, 32, 64, 128, 256, 512, 1024, 2048, 4096, 8192 }.FirstOrDefault(s => span / s <= 10, 16384);
+        static IReadOnlyList<int> Lines(double from, double to, int step)
+        {
+            var list = new List<int>();
+            for (var v = (int)Math.Ceiling(from / step) * step; v <= to; v += step)
+            {
+                list.Add(v);
+            }
+            return list;
+        }
+        return new MapView(minX, minZ, maxX, maxZ, span / 500, span / 32, span / 70, Lines(minX, maxX, step), Lines(minZ, maxZ, step));
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Teleports.Changed -= OnWaypointsChanged;
+        await _cts.CancelAsync();
+        _timer?.Dispose();
+        _cts.Dispose();
+        if (_module is not null)
+        {
+            try
+            {
+                await _module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

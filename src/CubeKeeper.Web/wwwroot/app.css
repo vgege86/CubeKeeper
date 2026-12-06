@@ -342,3 +342,16 @@ a.user:hover { text-decoration: underline; }
 .stack-x span { flex: 1; max-width: 24px; text-align: center; font-size: 0.7rem; color: var(--muted); white-space: nowrap; overflow: visible; display: flex; justify-content: center; }
 .table-view { margin-top: 0.75rem; }
 .table-view summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+
+/* Dónde están: mapa en vivo (viewBox en bloques; norte arriba). */
+.live-map { width: 100%; height: min(65vh, 560px); display: block; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); cursor: crosshair; touch-action: manipulation; }
+.live-map .grid-line { stroke: var(--border); }
+.live-map .axis { stroke: var(--muted); }
+.live-map .grid-label { fill: var(--muted); }
+.live-map .player { fill: var(--accent); stroke: var(--surface); }
+.live-map .player-label { fill: var(--text); font-weight: 600; paint-order: stroke; stroke: var(--surface); }
+.live-map .waypoint { fill: var(--warn); stroke: var(--surface); }
+.live-map .waypoint-label { fill: var(--text); paint-order: stroke; stroke: var(--surface); }
+.live-map .target { fill: none; stroke: var(--error); }
+.dim-tabs { display: flex; flex-wrap: wrap; gap: 0.35rem; margin-bottom: 0.5rem; }
+.dim-tabs .btn[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }

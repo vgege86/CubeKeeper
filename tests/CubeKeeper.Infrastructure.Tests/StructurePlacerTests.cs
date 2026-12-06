@@ -9,14 +9,31 @@ namespace CubeKeeper.Infrastructure.Tests;
 
 public class StructurePlacerTests
 {
-    private static IReadOnlyList<string> Commands(SupervisorFixture f) =>
+    internal sealed class Presence(params string[] names) : IPlayerPresence
+    {
+        public IReadOnlyList<CubeKeeper.Core.Players.OnlinePlayer> Online { get; set; } =
+            names.Select(n => new CubeKeeper.Core.Players.OnlinePlayer(n, null, DateTimeOffset.UtcNow)).ToList();
+
+        public event Action? Changed { add { } remove { } }
+
+        public Task ResyncAsync(CancellationToken ct = default) => Task.CompletedTask;
+    }
+
+    private static StructurePlacer Create(SupervisorFixture f)
+    {
+        var runner = new ConsoleCommandRunner(f.Supervisor, f.Console);
+        return new StructurePlacer(f.Supervisor, runner, new CubeKeeper.Infrastructure.Players.PlayerPositionService(f.Supervisor, runner, new Presence()),
+            NullLogger<StructurePlacer>.Instance);
+    }
+
+    internal static IReadOnlyList<string> Commands(SupervisorFixture f) =>
         f.Console.Snapshot().Where(l => l.Kind == ConsoleLineKind.Command).Select(l => l.Text.TrimStart('>', ' ')).ToList();
 
     [Fact]
     public async Task Places_in_front_of_the_player_saving_the_area_first_and_undoes_it()
     {
         await using var f = new SupervisorFixture();
-        var placer = new StructurePlacer(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), NullLogger<StructurePlacer>.Instance);
+        var placer = Create(f);
         await f.Supervisor.StartAsync();
         await f.WaitForStatusAsync(ServerStatus.Running);
         await f.Supervisor.SendCommandAsync("join Papa 2535400000000001");
@@ -27,7 +44,7 @@ public class StructurePlacerTests
         // El falso mira al este (yRot -90) con los pies en (10, 64, -4): empieza en x=11, centrada en z; girada, X y Z se cambian.
         Assert.Equal(new BlockBox(11, 64, -5, 5, 2, 3), record.Box);
         var commands = Commands(f);
-        Assert.Contains("querytarget @a[name=\"Papa\"]", commands);
+        Assert.DoesNotContain(commands, c => c.StartsWith("querytarget", StringComparison.Ordinal)); // no se guardan en la Consola
         var save = commands.ToList().FindIndex(c => c == "execute in overworld run structure save cubekeeper_deshacer 11 64 -5 15 65 -3 false memory true");
         var load = commands.ToList().FindIndex(c => c == "execute in overworld run structure load cubekeeper:granja 11 64 -5 90_degrees x");
         Assert.True(save >= 0 && load > save, string.Join(" | ", commands));
@@ -50,7 +67,7 @@ public class StructurePlacerTests
     public async Task Saves_the_box_between_two_marked_corners()
     {
         await using var f = new SupervisorFixture();
-        var placer = new StructurePlacer(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), NullLogger<StructurePlacer>.Instance);
+        var placer = Create(f);
         await Assert.ThrowsAsync<InvalidOperationException>(() => placer.SaveAreaAsync("granja", "overworld", new BlockBox(0, 0, 0, 1, 1, 1)));
         await f.Supervisor.StartAsync();
         await f.WaitForStatusAsync(ServerStatus.Running);
@@ -76,7 +93,7 @@ public class StructurePlacerTests
     public async Task Reports_missing_players_missing_structures_and_bad_input()
     {
         await using var f = new SupervisorFixture();
-        var placer = new StructurePlacer(f.Supervisor, new ConsoleCommandRunner(f.Supervisor, f.Console), NullLogger<StructurePlacer>.Instance);
+        var placer = Create(f);
         var size = new StructureSize(1, 1, 1);
         await Assert.ThrowsAsync<InvalidOperationException>(() => placer.PlaceAsync("cubekeeper:a", size, "Papa", 0, "none")); // parado
 

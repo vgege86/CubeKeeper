@@ -96,6 +96,20 @@ expulsa con el motivo. **+15 min** da tiempo extra solo para hoy. «Últimos 7 d
 Hora, clima, mensaje a todos, expulsar a alguien y reglas del juego (conservar inventario, ciclo de día, etc.). Los
 cambios se aplican al momento, sin reiniciar.
 
+## Dónde están
+
+Un mapa visto desde arriba (norte arriba) con quién está conectado, hacia dónde mira y los sitios guardados. Se
+actualiza cada 5 segundos y tiene pestañas para Superficie, Nether y End. Lo pueden usar todos los usuarios del panel.
+
+- **Llevar a alguien**: en la tabla de jugadores, elegir un sitio guardado o «junto a» otro jugador y pulsar Llevar.
+- **Guardar un sitio**: «Guardar dónde está» un jugador, con un nombre (por ejemplo, Casa). Los sitios son de cada mundo.
+  También se pueden añadir escribiendo las coordenadas, y borrar.
+- **Llevar a unas coordenadas**: tocar el mapa rellena X y Z (o escribirlas). Sin altura, le deja de pie sobre el suelo
+  (solo en la superficie). Con altura, el juego no le mueve si en ese punto hay bloques, para que no acabe dentro de
+  una pared.
+
+Las consultas de posición no se apuntan en la Consola, para no llenarla.
+
 ## Mundos
 
 Crear, cambiar, importar (`.mcworld`), descargar y borrar mundos. Cambiar o borrar hace antes una copia del mundo
