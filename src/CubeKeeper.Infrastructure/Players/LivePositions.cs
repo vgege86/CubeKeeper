@@ -119,7 +119,9 @@ public sealed class LivePositions : BackgroundService
             {
                 return;
             }
-            catch (Exception ex) when (ex is InvalidOperationException or TimeoutException or IOException)
+#pragma warning disable CA1031 // Un fallo de una vuelta (el servidor reiniciándose, una orden cancelada…) no puede parar el servicio ni el panel.
+            catch (Exception ex)
+#pragma warning restore CA1031
             {
                 _logger.LogDebug(ex, "No se pudieron leer las posiciones");
             }
@@ -193,7 +195,9 @@ public sealed class LivePositions : BackgroundService
             _logger.LogInformation("Última posición apuntada: {Players}", string.Join(", ", left.Select(l => $"{l.Player} {l.X} {l.Y} {l.Z}")));
             LastSeenChanged?.Invoke();
         }
-        catch (Exception ex) when (ex is InvalidOperationException or IOException or ArgumentException)
+#pragma warning disable CA1031 // Se llama sin esperar desde un evento: un fallo no puede escaparse.
+        catch (Exception ex)
+#pragma warning restore CA1031
         {
             _logger.LogWarning(ex, "No se pudo apuntar dónde estaban los que han salido");
         }

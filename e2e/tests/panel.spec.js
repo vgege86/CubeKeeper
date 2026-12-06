@@ -438,6 +438,9 @@ test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a
   for (const cmd of ['join Ana 2535400000000021', 'join Luis 2535400000000022']) {
     await page.fill('.command-bar input', cmd);
     await page.click('.command-bar button');
+    // Esperar a que salga en la consola y se vacíe la caja antes de escribir la siguiente.
+    await expect(page.locator('.console')).toContainText(cmd);
+    await expect(page.locator('.command-bar input')).toHaveValue('');
   }
 
   await page.goto('/donde');
@@ -490,6 +493,7 @@ test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a
   await interactive(page);
   await page.fill('.command-bar input', 'leave Luis 2535400000000022');
   await page.click('.command-bar button');
+  await expect(page.locator('.console')).toContainText('Player disconnected: Luis');
   await page.goto('/donde');
   await interactive(page);
   const quedaron = page.locator('section.card:has(h2:has-text("Dónde se quedaron"))');
