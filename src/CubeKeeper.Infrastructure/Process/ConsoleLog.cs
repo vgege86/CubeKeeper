@@ -29,17 +29,31 @@ public sealed class ConsoleLog : IConsoleLog
         }
     }
 
+    /// <summary>
+    /// Las preguntas de posición (<c>querytarget</c>) y sus respuestas: el mapa en vivo las hace cada pocos segundos y
+    /// taparían todo lo demás.
+    /// </summary>
+    internal static bool IsQuiet(ConsoleLineKind kind, string text) => kind switch
+    {
+        ConsoleLineKind.Command => text.StartsWith("querytarget ", StringComparison.Ordinal),
+        ConsoleLineKind.Output => text.Contains("] Target data: [", StringComparison.Ordinal) || text.StartsWith("Target data: [", StringComparison.Ordinal),
+        _ => false,
+    };
+
     public ConsoleLine Append(ConsoleLineKind kind, string text)
     {
         ConsoleLine line;
         lock (_lock)
         {
-            line = new ConsoleLine(++_sequence, _time.GetLocalNow(), kind, text);
-            if (_lines.Count == _capacity)
+            line = new ConsoleLine(++_sequence, _time.GetLocalNow(), kind, text, IsQuiet(kind, text));
+            if (!line.Quiet)
             {
-                _lines.Dequeue();
+                if (_lines.Count == _capacity)
+                {
+                    _lines.Dequeue();
+                }
+                _lines.Enqueue(line);
             }
-            _lines.Enqueue(line);
         }
 
         var handlers = LineAdded;

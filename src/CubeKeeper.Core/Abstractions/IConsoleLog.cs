@@ -12,7 +12,11 @@ public enum ConsoleLineKind
     System,
 }
 
-public sealed record ConsoleLine(long Sequence, DateTimeOffset Timestamp, ConsoleLineKind Kind, string Text);
+/// <param name="Quiet">
+/// Consulta automática del panel (dónde está cada jugador para el mapa en vivo): llega a quien escucha, pero no se
+/// guarda ni se enseña en la Consola, para no llenarla.
+/// </param>
+public sealed record ConsoleLine(long Sequence, DateTimeOffset Timestamp, ConsoleLineKind Kind, string Text, bool Quiet = false);
 
 /// <summary>Búfer circular con las últimas líneas de consola y aviso de las nuevas.</summary>
 public interface IConsoleLog

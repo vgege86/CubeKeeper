@@ -7,6 +7,18 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 
 ---
 
+## Dónde están y teletransporte
+
+| # | Prueba | Resultado esperado |
+|---|---|---|
+| 1 | Con dos jugadores dentro, abrir **Dónde están** y moverse por el mundo | Cada uno aparece en el mapa donde está (coordenadas como las del juego, F3/«Mostrar coordenadas») y la raya apunta hacia donde mira |
+| 2 | Ir al Nether con uno de ellos | Sale en la pestaña Nether con su número |
+| 3 | «Guardar dónde está» uno como «Casa»; alejar al otro y «Llevar a… Casa» | Aparece justo en ese sitio, de pie (no medio bloque enterrado) |
+| 4 | «Llevar a… junto a» el otro jugador | Aparece a su lado |
+| 5 | Tocar el mapa en un punto lejano, sin altura, y Llevar | Aparece de pie sobre el suelo en esas X y Z, aunque haya montañas o agua |
+| 6 | Escribir una altura dentro de una montaña y Llevar | Error «No se pudo llevarle: …» con el motivo del juego (bloques en medio): no se mueve |
+| 7 | Con la Consola abierta mientras Dónde están está abierto | No se llena de líneas «querytarget» |
+
 ## Avisos con botones, BedrockConnect, sesiones y Dependabot
 
 | # | Prueba | Resultado esperado |

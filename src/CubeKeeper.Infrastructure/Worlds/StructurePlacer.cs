@@ -21,12 +21,12 @@ public sealed record StructurePlacementRecord(string StructureId, string Player,
 public sealed partial class StructurePlacer(
     IServerController server,
     ConsoleCommandRunner console,
+    Players.PlayerPositionService positions,
     ILogger<StructurePlacer> logger)
 {
     /// <summary>Estructura en memoria con lo que había antes de la última colocación (se pierde al reiniciar).</summary>
     public const string UndoName = "cubekeeper_deshacer";
 
-    private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(10);
     private readonly SemaphoreSlim _gate = new(1, 1);
     private StructurePlacementRecord? _last;
 
@@ -236,48 +236,12 @@ public sealed partial class StructurePlacer(
     /// <summary>Espacio de nombres de lo guardado desde el panel (el mismo que pone el juego por defecto).</summary>
     public const string SavedNamespace = "mystructure";
 
-    private async Task<PlayerPosition> LocateAsync(string player, CancellationToken ct)
-    {
-        ValidatePlayer(player);
-        if (!server.Snapshot.Status.IsProcessAlive())
-        {
-            throw new InvalidOperationException("El servidor no está en marcha.");
-        }
-        var result = await console.RunAsync($"querytarget @a[name=\"{player}\"]", lines =>
-        {
-            foreach (var line in lines)
-            {
-                if (StructurePlacement.ParseQueryTarget(line) is { } p)
-                {
-                    return (object)p;
-                }
-                if (line.Contains("No targets matched", StringComparison.OrdinalIgnoreCase) || line.Contains("Unknown command", StringComparison.OrdinalIgnoreCase))
-                {
-                    return line;
-                }
-            }
-            return null;
-        }, Timeout, ct).ConfigureAwait(false);
-        return result as PlayerPosition
+    private async Task<PlayerPosition> LocateAsync(string player, CancellationToken ct) =>
+        await positions.LocateAsync(player, ct).ConfigureAwait(false)
             ?? throw new InvalidOperationException($"«{player}» no está en el servidor ahora mismo.");
-    }
 
-    private async Task RunStructureCommandAsync(string command, string what, CancellationToken ct)
-    {
-        var line = await console.RunAsync(command, lines => lines.FirstOrDefault(IsStructureReply), Timeout, ct).ConfigureAwait(false);
-        if (FailureReply().IsMatch(line))
-        {
-            throw new InvalidOperationException($"No se pudo {what}: {line}");
-        }
-    }
-
-    /// <summary>
-    /// La respuesta es la primera línea que no sea un evento suelto del servidor (entradas y salidas, compactación):
-    /// no se sabe el texto exacto de cada versión, así que se mira solo si es un error.
-    /// </summary>
-    private static bool IsStructureReply(string line) =>
-        !line.StartsWith("Player ", StringComparison.Ordinal) && !line.Contains("AutoCompaction", StringComparison.OrdinalIgnoreCase) &&
-        !string.IsNullOrWhiteSpace(line);
+    private Task RunStructureCommandAsync(string command, string what, CancellationToken ct) =>
+        console.RunCheckedAsync(command, what, ct);
 
     private static void ValidatePlayer(string player)
     {
@@ -295,8 +259,6 @@ public sealed partial class StructurePlacer(
         }
     }
 
-    [GeneratedRegex(@"unable|not found|error|unknown|cannot|can't|invalid|failed|syntax|no targets|not loaded|too large|does not exist", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
-    private static partial Regex FailureReply();
 
     [GeneratedRegex(@"^[a-z0-9_.\-]+:[A-Za-z0-9_.\-]+$", RegexOptions.CultureInvariant)]
     private static partial Regex StructureId();

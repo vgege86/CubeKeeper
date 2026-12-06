@@ -259,11 +259,35 @@ while ((input = Console.ReadLine()) is not null)
             var m = System.Text.RegularExpressions.Regex.Match(input, "name=\"([^\"]+)\"");
             if (m.Success && players.ContainsKey(m.Groups[1].Value))
             {
-                Log("Target data: [{\"dimension\":0,\"position\":{\"x\":10.5,\"y\":65.62,\"z\":-3.3},\"uniqueId\":\"-12884901887\",\"yRot\":-90.0}]");
+                // Cada jugador 8 bloques más allá que el anterior (el primero, en x=10,5).
+                var index = players.Keys.ToList().IndexOf(m.Groups[1].Value);
+                var x = (10.5 + index * 8).ToString(CultureInfo.InvariantCulture);
+                Log($"Target data: [{{\"dimension\":0,\"position\":{{\"x\":{x},\"y\":65.62,\"z\":-3.3}},\"uniqueId\":\"-12884901887\",\"yRot\":-90.0}}]");
             }
             else
             {
                 Log("No targets matched selector");
+            }
+            break;
+        }
+        case "tp" or "execute" when input.Contains("tp @a[", StringComparison.Ordinal) || input.Contains(" run spreadplayers ", StringComparison.Ordinal):
+        {
+            var names = System.Text.RegularExpressions.Regex.Matches(input, "name=\"([^\"]+)\"").Select(x => x.Groups[1].Value).ToList();
+            if (names.Count == 0 || names.Any(n => !players.ContainsKey(n)))
+            {
+                Log("No targets matched selector");
+            }
+            else if (input.Contains(" spreadplayers ", StringComparison.Ordinal))
+            {
+                Log("Successfully spread 1 players");
+            }
+            else if (input.EndsWith(" 0 0 0 true", StringComparison.Ordinal))
+            {
+                Log("Unable to teleport: there are blocks in the way");
+            }
+            else
+            {
+                Log($"Teleported {names[0]}");
             }
             break;
         }

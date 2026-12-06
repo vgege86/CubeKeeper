@@ -65,6 +65,8 @@ public static class DependencyInjection
         services.AddSingleton<Worlds.WorldService>();
         services.AddSingleton<Worlds.StructureService>();
         services.AddSingleton<Worlds.StructurePlacer>();
+        services.AddSingleton<Players.PlayerPositionService>();
+        services.AddSingleton<Game.TeleportService>();
         services.AddHostedService<Worlds.TestWorldRules>();
         services.AddSingleton<Audit.AuditLog>();
         // Un único Notifier (lleva la memoria de qué se avisó hace poco), con su HttpClient de la fábrica.

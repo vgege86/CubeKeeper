@@ -28,7 +28,7 @@ test('las páginas cargan sin errores en el navegador ni avisos de claves sin ci
   const errors = collectErrors(page);
   await login(page, ADMIN);
   await expect(page.getByText('sin cifrar en /data/keys')).toHaveCount(0);
-  for (const path of ['/', '/jugadores', '/familia', '/juego', '/mapa', '/acceso', '/mundos', '/realms', '/complementos',
+  for (const path of ['/', '/jugadores', '/familia', '/juego', '/donde', '/mapa', '/acceso', '/mundos', '/realms', '/complementos',
     '/ajustes', '/copias', '/consola', '/avisos', '/auditoria', '/usuarios', '/cuenta']) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
@@ -393,6 +393,76 @@ test('Mundos: colocar una estructura delante de un jugador, deshacerlo y poner e
   await expect(page.getByText('structure save mystructure:casita 10 64 -4 10 66 -4').first()).toBeVisible();
   await expect(page.getByText('structure load cubekeeper:torre').first()).toBeVisible();
   await expect(page.getByText('cubekeeper_bloque:torre_e').first()).toBeVisible();
+
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Parar")');
+  await expect(page.locator('.badge-ok')).toHaveCount(0, { timeout: 30_000 });
+});
+
+test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a alguien', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Arrancar")');
+  await expect(page.locator('.badge-ok').first()).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/consola');
+  await interactive(page);
+  for (const cmd of ['join Ana 2535400000000021', 'join Luis 2535400000000022']) {
+    await page.fill('.command-bar input', cmd);
+    await page.click('.command-bar button');
+  }
+
+  await page.goto('/donde');
+  await interactive(page);
+  const map = page.locator('svg.live-map');
+  await expect(map.locator('text.player-label', { hasText: 'Ana' })).toBeVisible();
+  await expect(map.locator('text.player-label', { hasText: 'Luis' })).toBeVisible();
+  const players = page.locator('section.card:has(h2:has-text("Jugadores"))');
+  const row = name => players.locator('tbody tr', { has: page.locator('td:first-child', { hasText: name }) });
+  await expect(row('Ana')).toContainText('Superficie · 10, 64, -4');
+
+  // Guardar dónde está Ana como «Casa» y llevar allí a Luis.
+  await players.locator('label:has-text("Guardar dónde está") select').selectOption('Ana');
+  await players.locator('label:has-text("como") input').fill('Casa');
+  await players.locator('button:has-text("Guardar sitio")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Sitio «Casa» guardado donde está Ana (10, 64, -4)');
+  await expect(map.locator('text.waypoint-label', { hasText: 'Casa' })).toBeVisible();
+
+  const luis = row('Luis');
+  await luis.locator('select').selectOption('w:Casa');
+  await luis.locator('button:has-text("Llevar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Luis llevado a «Casa»');
+  await luis.locator('select').selectOption('p:Ana');
+  await luis.locator('button:has-text("Llevar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Luis llevado junto a Ana');
+
+  // Tocar el mapa rellena X y Z; sin altura, le deja sobre el suelo.
+  const coords = page.locator('section.card:has(h2:has-text("Llevar a unas coordenadas"))');
+  await coords.locator('label:has-text("Jugador") select').selectOption('Luis');
+  await map.click();
+  await expect(coords.locator('label:has-text("X") input')).not.toHaveValue('');
+  await expect(map.locator('circle.target')).toBeVisible();
+  await coords.locator('label:has-text("X") input').fill('100');
+  await coords.locator('label:has-text("Z") input').fill('-200');
+  await coords.locator('button:has-text("Llevar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Luis llevado a 100, suelo, -200 (Superficie)');
+
+  await coords.locator('label:has-text("Dimensión") select').selectOption('1');
+  await coords.locator('label:has-text("Y") input').fill('70');
+  await coords.locator('button:has-text("Llevar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Luis llevado a 100, 70, -200 (Nether)');
+
+  const sitios = page.locator('section.card:has(h2:has-text("Sitios guardados"))');
+  await sitios.locator('tr', { hasText: 'Casa' }).locator('button:has-text("Borrar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Sitio «Casa» borrado');
+
+  await page.goto('/consola');
+  await expect(page.getByText('tp @a[name="Luis"] 10 64 -4 true').first()).toBeVisible();
+  await expect(page.getByText('spreadplayers 100 -200 0 1 @a[name="Luis"]').first()).toBeVisible();
+  await expect(page.getByText('execute in nether run tp @a[name="Luis"] 100 70 -200 true').first()).toBeVisible();
+  await expect(page.getByText('querytarget')).toHaveCount(0);
 
   await page.goto('/');
   await interactive(page);

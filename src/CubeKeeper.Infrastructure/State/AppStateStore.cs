@@ -58,6 +58,9 @@ public sealed record AppState
 
     /// <summary>Mientras se usa el mundo de pruebas: a qué mundo volver y sus ajustes, para dejarlos como estaban.</summary>
     public TestWorldSession? TestWorld { get; init; }
+
+    /// <summary>Sitios guardados para llevar a los jugadores, por mundo.</summary>
+    public Dictionary<string, List<CubeKeeper.Core.Game.Waypoint>> Waypoints { get; init; } = [];
 }
 
 /// <summary>Ajustes de server.properties que cambia el mundo de pruebas, con el valor que tenían antes.</summary>
