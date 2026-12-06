@@ -333,3 +333,69 @@ test('Mundos: ir al mundo de pruebas y volver, y subir, descargar y quitar una e
   await page.goto('/auditoria');
   await expect(page.getByText('Subió una estructura').first()).toBeVisible();
 });
+
+test('Mundos: colocar una estructura delante de un jugador, deshacerlo y poner el bloque configurado', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Arrancar")');
+  await expect(page.locator('.badge-ok').first()).toBeVisible({ timeout: 30_000 });
+
+  await page.goto('/mundos');
+  await interactive(page);
+  const activo = await page.locator('tbody tr:has(.badge-ok) strong').first().textContent();
+  const card = page.locator('section.card:has(h2:has-text("Estructuras"))');
+  await card.locator('select').first().selectOption(activo);
+  await card.locator('input[type=file]').setInputFiles({ name: 'torre.mcstructure', mimeType: 'application/octet-stream', buffer: mcstructure() });
+  await card.locator('button:has-text("Subir")').click();
+  await expect(page.locator('.alert-ok')).toContainText('cubekeeper:torre');
+
+  const fila = page.locator('tbody tr', { hasText: 'cubekeeper:torre' });
+  await fila.locator('button:has-text("Colocar…")').click();
+  await expect(card).toContainText('El servidor todavía no la tiene');
+  await card.locator('button:has-text("Reiniciar el servidor ahora")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Servidor reiniciado', { timeout: 30_000 });
+
+  await page.goto('/consola');
+  await interactive(page);
+  await page.fill('.command-bar input', 'join Papa 2535400000000009');
+  await page.click('.command-bar button');
+
+  await page.goto('/mundos');
+  await interactive(page);
+  await card.locator('select').first().selectOption(activo);
+  await page.locator('tbody tr', { hasText: 'cubekeeper:torre' }).locator('button:has-text("Colocar…")').click();
+  await card.locator('label:has-text("Giro") select').selectOption('90');
+  await card.locator('button:has-text("Colocar delante")').click();
+  await expect(page.locator('.alert-ok')).toContainText('colocada delante de Papa');
+  await expect(card).toContainText('Última colocación');
+  await card.locator('button:has-text("Deshacer")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Deshecho');
+
+  await page.locator('tbody tr', { hasText: 'cubekeeper:torre' }).locator('button:has-text("Colocar…")').click();
+  await card.locator('button:has-text("Solo el bloque configurado")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Bloque de estructuras');
+
+  await card.locator('button:has-text("Darme un bloque de estructuras")').click();
+  await expect(page.locator('.alert-ok')).toContainText('Bloque de estructuras en el inventario de Papa');
+
+  // Guardar una construcción marcando dos esquinas.
+  await card.locator('button:has-text("Esquina 1: donde estoy")').click();
+  await expect(card).toContainText('Esquina 1: 10, 64, -4');
+  await card.locator('button:has-text("Esquina 2: donde estoy")').click();
+  await card.locator('label:has-text("Alto") input').fill('3');
+  await card.getByRole('textbox', { name: 'Nombre', exact: true }).fill('casita');
+  await expect(card).toContainText('Caja de 1 × 3 × 1 bloques');
+  await card.locator('button:has-text("Guardar")').last().click();
+  await expect(page.locator('.alert-ok')).toContainText('Guardada como mystructure:casita');
+
+  await page.goto('/consola');
+  await expect(page.getByText('structure save mystructure:casita 10 64 -4 10 66 -4').first()).toBeVisible();
+  await expect(page.getByText('structure load cubekeeper:torre').first()).toBeVisible();
+  await expect(page.getByText('cubekeeper_bloque:torre_e').first()).toBeVisible();
+
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Parar")');
+  await expect(page.locator('.badge-ok')).toHaveCount(0, { timeout: 30_000 });
+});
