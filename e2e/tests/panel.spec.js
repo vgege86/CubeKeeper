@@ -28,7 +28,7 @@ test('las páginas cargan sin errores en el navegador ni avisos de claves sin ci
   const errors = collectErrors(page);
   await login(page, ADMIN);
   await expect(page.getByText('sin cifrar en /data/keys')).toHaveCount(0);
-  for (const path of ['/', '/jugadores', '/familia', '/juego', '/donde', '/mapa', '/acceso', '/mundos', '/realms', '/complementos',
+  for (const path of ['/', '/jugadores', '/familia', '/juego', '/donde', '/mapa', '/acceso', '/mundos', '/estructuras', '/realms', '/complementos',
     '/ajustes', '/copias', '/consola', '/avisos', '/auditoria', '/usuarios', '/cuenta']) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
@@ -284,6 +284,29 @@ test('abrir el panel desde fuera (app de Android, enlace) mantiene la sesión y 
 });
 
 // .mcstructure mínimo (NBT little-endian): 3×2×4 con un bloque de piedra.
+/** Estructura de 2×2×2 con piedra abajo y lana roja arriba (para que la vista previa tenga algo). */
+function mcstructureWithBlocks() {
+  const parts = [];
+  const b = (v) => parts.push(Buffer.from([v]));
+  const i = (v) => { const x = Buffer.alloc(4); x.writeInt32LE(v); parts.push(x); };
+  const s = (v) => { const t = Buffer.from(v, 'utf8'); const l = Buffer.alloc(2); l.writeUInt16LE(t.length); parts.push(l, t); };
+  b(10); s('');
+  b(3); s('format_version'); i(1);
+  b(9); s('size'); b(3); i(3); i(2); i(2); i(2);
+  b(10); s('structure');
+  b(9); s('block_indices'); b(9); i(2);
+  b(3); i(8); for (const v of [0, 0, 1, 1, 0, 0, 1, 1]) i(v);
+  b(3); i(8); for (let k = 0; k < 8; k++) i(-1);
+  b(10); s('palette'); b(10); s('default');
+  b(9); s('block_palette'); b(10); i(2);
+  b(8); s('name'); s('minecraft:stone'); b(0);
+  b(8); s('name'); s('minecraft:red_wool'); b(0);
+  b(0); b(0);
+  b(0);
+  b(0);
+  return Buffer.concat(parts);
+}
+
 function mcstructure() {
   const parts = [];
   const b = (v) => parts.push(Buffer.from([v]));
@@ -468,4 +491,55 @@ test('Dónde están: ver a los jugadores en el mapa, guardar un sitio y llevar a
   await interactive(page);
   await page.click('button:has-text("Parar")');
   await expect(page.locator('.badge-ok')).toHaveCount(0, { timeout: 30_000 });
+});
+
+test('Biblioteca: subir, ver la vista previa, llevar a un mundo y volver a guardarla desde Mundos', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/estructuras');
+  await interactive(page);
+  await page.locator('input[type=file]').setInputFiles({ name: 'Casita roja.mcstructure', mimeType: 'application/octet-stream', buffer: mcstructureWithBlocks() });
+  await expect(page.getByRole('textbox', { name: 'Nombre' })).toHaveValue('casita_roja');
+  await page.click('button:has-text("Subir")');
+  await expect(page.locator('.alert-ok')).toContainText('«casita_roja» guardada en la biblioteca');
+
+  const card = page.locator('.struct-card', { hasText: 'casita_roja' });
+  await expect(card).toContainText('2×2×2 bloques');
+  await expect(card).toContainText('subida');
+  const preview = card.locator('img.struct-preview');
+  await expect(preview).toBeVisible();
+  await expect.poll(() => preview.evaluate(img => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  const png = await page.request.get(await preview.getAttribute('src'));
+  expect(png.status()).toBe(200);
+  expect(png.headers()['content-type']).toBe('image/png');
+  const dl = await page.request.get('/estructuras/descargar/casita_roja');
+  expect(dl.status()).toBe(200);
+
+  // No deja dos con el mismo nombre.
+  await page.locator('input[type=file]').setInputFiles({ name: 'casita_roja.mcstructure', mimeType: 'application/octet-stream', buffer: mcstructureWithBlocks() });
+  await page.click('button:has-text("Subir")');
+  await expect(page.locator('.alert-error')).toContainText('Ya hay una «casita_roja»');
+
+  // A un mundo.
+  await card.locator('button:has-text("Llevar a un mundo…")').click();
+  const mundo = await card.locator('label:has-text("A") select').inputValue();
+  await card.locator('button:has-text("Llevar")').click();
+  await expect(page.locator('.alert-ok')).toContainText(`«casita_roja» llevada a «${mundo}» como cubekeeper:casita_roja`);
+
+  // En Mundos sale con su miniatura; se borra de la biblioteca y se vuelve a guardar desde allí.
+  await card.locator('button:has-text("Borrar")').click();
+  await card.locator('button:has-text("Sí, borrar")').click();
+  await expect(page.locator('.alert-ok')).toContainText('«casita_roja» borrada de la biblioteca');
+  await expect(page.locator('.struct-card')).toHaveCount(0);
+
+  await page.goto('/mundos');
+  await interactive(page);
+  const estructuras = page.locator('section.card:has(h2:has-text("Estructuras"))');
+  await estructuras.locator('select').first().selectOption(mundo);
+  const fila = page.locator('tbody tr', { hasText: 'cubekeeper:casita_roja' });
+  await expect.poll(() => fila.locator('img.struct-thumb').evaluate(img => img.complete && img.naturalWidth)).toBeGreaterThan(0);
+  await fila.locator('button:has-text("A la biblioteca")').click();
+  await expect(page.locator('.alert-ok')).toContainText('guardada en la biblioteca como «casita_roja»');
+
+  await page.goto('/estructuras');
+  await expect(page.locator('.struct-card', { hasText: 'casita_roja' })).toContainText(`de «${mundo}»`);
 });

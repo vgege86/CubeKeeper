@@ -261,6 +261,31 @@ app.MapGet("/mundos/estructura", async (string world, string id, CubeKeeper.Infr
     }
 }).RequireAuthorization("Admin");
 
+// Vista previa (PNG) de una estructura de un mundo.
+app.MapGet("/mundos/estructura/vista", async (string world, string id, CubeKeeper.Infrastructure.Worlds.StructureSource source,
+    CubeKeeper.Infrastructure.Worlds.StructureService structures, CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews,
+    HttpContext http, CancellationToken ct) =>
+{
+    try
+    {
+        return await structures.ReadAsync(world, id, source, ct) is { } bytes ? StructurePreviewResult(previews, bytes, http) : Results.NotFound();
+    }
+    catch (ArgumentException)
+    {
+        return Results.NotFound();
+    }
+}).RequireAuthorization("Admin");
+
+// Biblioteca de estructuras: descarga y vista previa.
+app.MapGet("/estructuras/descargar/{name}", async (string name, CubeKeeper.Infrastructure.Worlds.StructureLibrary library, CancellationToken ct) =>
+    await library.ReadAsync(name, ct) is { } bytes
+        ? Results.File(bytes, "application/octet-stream", $"{name}.mcstructure")
+        : Results.NotFound()).RequireAuthorization("Admin");
+
+app.MapGet("/estructuras/vista/{name}", async (string name, CubeKeeper.Infrastructure.Worlds.StructureLibrary library,
+    CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews, HttpContext http, CancellationToken ct) =>
+    await library.ReadAsync(name, ct) is { } bytes ? StructurePreviewResult(previews, bytes, http) : Results.NotFound()).RequireAuthorization("Admin");
+
 // Archivos del mapa generado (cualquier usuario con sesión).
 var mapContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
 app.MapGet("/mapa/ver/{**path}", (string? path, CubeKeeper.Infrastructure.Maps.MapService maps) =>
@@ -277,3 +302,17 @@ app.MapStaticAssets().AllowAnonymous();
 app.MapRazorComponents<App>().AddInteractiveServerRenderMode();
 
 app.Run();
+
+// PNG de la vista previa con ETag (el contenido manda: si la estructura no cambia, el navegador no la vuelve a pedir).
+static IResult StructurePreviewResult(CubeKeeper.Infrastructure.Worlds.StructurePreviewCache previews, byte[] mcstructure, HttpContext http)
+{
+    var (png, etag) = previews.Get(mcstructure);
+    if (png is null)
+    {
+        return Results.NotFound();
+    }
+    var tag = $"\"{etag}\"";
+    http.Response.Headers.CacheControl = "private, no-cache";
+    http.Response.Headers.ETag = tag;
+    return http.Request.Headers.IfNoneMatch.Contains(tag) ? Results.StatusCode(StatusCodes.Status304NotModified) : Results.File(png, "image/png");
+}

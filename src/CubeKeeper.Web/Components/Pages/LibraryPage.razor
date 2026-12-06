@@ -1,0 +1,249 @@
+@page "/estructuras"
+@attribute [Authorize(Roles = PanelRoles.Admin)]
+@rendermode InteractiveServer
+@inherits AuditedPage
+@implements IDisposable
+@using CubeKeeper.Core.Worlds
+@using CubeKeeper.Infrastructure.Worlds
+@using CubeKeeper.Web.Formatting
+@inject StructureLibrary Library
+@inject WorldService Worlds
+@inject IServerController Server
+@inject TimeProvider Time
+@inject ILogger<LibraryPage> Logger
+
+<PageTitle>Biblioteca · CubeKeeper</PageTitle>
+
+<h1>Biblioteca de estructuras</h1>
+
+@if (_message is not null)
+{
+    <p class="alert @(_messageIsError ? "alert-error" : "alert-ok")" role="status">@_message</p>
+}
+@if (_offerRestart && !_busy)
+{
+    <p class="actions"><button class="btn btn-primary" @onclick="RestartAsync">Reiniciar el servidor ahora</button></p>
+}
+
+<p class="muted small">
+    Construcciones guardadas aparte de los mundos: siguen aquí aunque se borre el mundo del que salieron, y se pueden
+    llevar a cualquiera. Para añadir una, en <a href="/mundos">Mundos → Estructuras</a> pulsa <strong>A la biblioteca</strong>,
+    o sube un .mcstructure abajo. Después de llevarla a un mundo, se coloca desde Mundos con <strong>Colocar…</strong>.
+</p>
+
+<section class="card">
+    <h2>Estructuras@(_entries.Count > 0 ? $" ({_entries.Count})" : "")</h2>
+    @if (_entries.Count == 0)
+    {
+        <p class="muted">La biblioteca está vacía.</p>
+    }
+    else
+    {
+        <div class="struct-grid">
+            @foreach (var e in _entries)
+            {
+                <article class="struct-card">
+                    @if (StructureBlocks.CanPreview(e.Size))
+                    {
+                        <img class="struct-preview" src="@PreviewUrl(e)" alt="Vista previa de @e.Name" loading="lazy" />
+                    }
+                    else
+                    {
+                        <div class="struct-preview struct-preview-empty">Sin vista previa</div>
+                    }
+                    <h3>@e.Name</h3>
+                    <p class="muted small">
+                        @(e.Size?.ToString() ?? "—") bloques · @Format.Size(e.Bytes)<br />
+                        @(e.Origin is null ? "" : e.Origin + " · ")@Format.When(e.AddedAt, Time)
+                    </p>
+                    @if (_copyFrom == e.Name)
+                    {
+                        <div class="form-row">
+                            <label>A
+                                <select @bind="_copyTo">
+                                    @foreach (var w in _worlds.Where(w => w.Size > 0))
+                                    {
+                                        <option value="@w.Name">@w.Name</option>
+                                    }
+                                </select>
+                            </label>
+                            <label>como <input @bind="_copyName" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" size="14" /></label>
+                        </div>
+                        @if (StructureFile.ValidateName(_copyName) is { } copyNameError)
+                        {
+                            <div class="validation-message">@copyNameError</div>
+                        }
+                        <div class="actions">
+                            <button class="btn btn-primary" disabled="@(_busy || StructureFile.ValidateName(_copyName) is not null || string.IsNullOrEmpty(_copyTo))" @onclick="CopyAsync">Llevar</button>
+                            <button class="btn btn-ghost" @onclick="() => _copyFrom = null">Cancelar</button>
+                        </div>
+                    }
+                    else if (_confirmDelete == e.Name)
+                    {
+                        <p class="small">¿Borrarla de la biblioteca? Los mundos a los que ya la llevaste la conservan.</p>
+                        <div class="actions">
+                            <button class="btn btn-primary" disabled="@_busy" @onclick="() => DeleteAsync(e.Name)">Sí, borrar</button>
+                            <button class="btn btn-ghost" @onclick="() => _confirmDelete = null">No</button>
+                        </div>
+                    }
+                    else
+                    {
+                        <div class="actions">
+                            <button class="btn" disabled="@_busy" @onclick="() => StartCopy(e)">Llevar a un mundo…</button>
+                            <a class="btn btn-ghost" href="@($"/estructuras/descargar/{e.Name}")" download>Descargar</a>
+                            <button class="btn btn-ghost" disabled="@_busy" @onclick="() => _confirmDelete = e.Name">Borrar</button>
+                        </div>
+                    }
+                </article>
+            }
+        </div>
+    }
+</section>
+
+<section class="card">
+    <h2>Subir un .mcstructure</h2>
+    <InputFile @key="_inputKey" OnChange="OnFile" accept=".mcstructure" disabled="@_busy" />
+    <label>Nombre <input @bind="_uploadName" @bind:event="oninput" maxlength="@StructureFile.MaxNameLength" /></label>
+    @if (_uploadName.Length > 0 && StructureFile.ValidateName(_uploadName) is { } uploadNameError)
+    {
+        <span class="validation-message">@uploadNameError</span>
+    }
+    <div class="actions">
+        <button class="btn btn-primary" disabled="@(_busy || _file is null || StructureFile.ValidateName(_uploadName) is not null)" @onclick="UploadAsync">Subir</button>
+    </div>
+    <p class="muted small">Están en <code>/data/structures</code>, fuera de las copias de los mundos: inclúyelo en las instantáneas del NAS.</p>
+</section>
+
+@code {
+    private IReadOnlyList<LibraryEntry> _entries = [];
+    private IReadOnlyList<WorldInfo> _worlds = [];
+    private string? _message;
+    private bool _messageIsError;
+    private bool _busy;
+    private bool _offerRestart;
+    private string? _copyFrom;
+    private string? _copyTo;
+    private string _copyName = string.Empty;
+    private string? _confirmDelete;
+    private IBrowserFile? _file;
+    private string _uploadName = string.Empty;
+    private int _inputKey;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Library.Changed += OnChanged;
+        await LoadAsync();
+    }
+
+    private async Task LoadAsync()
+    {
+        _entries = await Library.ListAsync();
+        _worlds = await Worlds.ListAsync();
+    }
+
+    private void OnChanged() => _ = InvokeAsync(async () =>
+    {
+        await LoadAsync();
+        StateHasChanged();
+    });
+
+    private static string PreviewUrl(LibraryEntry e) =>
+        $"/estructuras/vista/{e.Name}?v={e.AddedAt.ToUnixTimeSeconds()}-{e.Bytes}";
+
+    private void StartCopy(LibraryEntry e)
+    {
+        _confirmDelete = null;
+        _copyFrom = e.Name;
+        _copyName = e.Name;
+        _copyTo = Worlds.TestWorld?.ReturnWorld
+            ?? _worlds.FirstOrDefault(w => w.IsActive && w.Size > 0)?.Name
+            ?? _worlds.FirstOrDefault(w => w.Size > 0)?.Name;
+    }
+
+    private Task CopyAsync()
+    {
+        var (name, world, asName) = (_copyFrom!, _copyTo!, _copyName);
+        return RunAsync(async () =>
+        {
+            var id = await Library.CopyToWorldAsync(name, world, asName);
+            await AuditAsync("structure.library.copy", world, $"{name} como {id}");
+            _copyFrom = null;
+            var done = $"«{name}» llevada a «{world}» como {id}.";
+            if (_worlds.FirstOrDefault(w => w.IsActive)?.Name == world && Server.Snapshot.Status.IsProcessAlive())
+            {
+                _message = done + " Reinicia el servidor para poder colocarla en el juego.";
+                _offerRestart = true;
+            }
+            else
+            {
+                _message = done + " Estará disponible la próxima vez que se juegue en ese mundo.";
+            }
+        }, null);
+    }
+
+    private Task DeleteAsync(string name) => RunAsync(async () =>
+    {
+        await Library.DeleteAsync(name);
+        await AuditAsync("structure.library.delete", name);
+        _confirmDelete = null;
+    }, $"«{name}» borrada de la biblioteca.");
+
+    private void OnFile(InputFileChangeEventArgs e)
+    {
+        _file = e.File;
+        if (_uploadName.Length == 0)
+        {
+            _uploadName = StructureFile.ToName(Path.GetFileNameWithoutExtension(e.File.Name));
+        }
+    }
+
+    private Task UploadAsync()
+    {
+        var name = _uploadName;
+        return RunAsync(async () =>
+        {
+            await using var stream = _file!.OpenReadStream(StructureService.MaxUploadBytes);
+            await Library.UploadAsync(stream, name);
+            await AuditAsync("structure.library.upload", name, _file.Name);
+            _file = null;
+            _uploadName = string.Empty;
+            _inputKey++;
+        }, $"«{name}» guardada en la biblioteca.");
+    }
+
+    private Task RestartAsync() => RunAsync(async () =>
+    {
+        await Server.RestartAsync();
+        await AuditAsync("server.restart", null, "tras llevar una estructura de la biblioteca");
+    }, "Servidor reiniciado.");
+
+    private async Task RunAsync(Func<Task> action, string? ok)
+    {
+        _busy = true;
+        _message = null;
+        _offerRestart = false;
+        StateHasChanged();
+        try
+        {
+            await action();
+            if (ok is not null)
+            {
+                _message = ok;
+            }
+            _messageIsError = false;
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or IOException or InvalidDataException or TimeoutException or UnauthorizedAccessException)
+        {
+            Logger.LogWarning(ex, "Acción sobre la biblioteca fallida");
+            _message = ex.Message;
+            _messageIsError = true;
+        }
+        finally
+        {
+            _busy = false;
+            await LoadAsync();
+        }
+    }
+
+    public void Dispose() => Library.Changed -= OnChanged;
+}
