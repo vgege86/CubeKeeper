@@ -44,6 +44,12 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
     /// <summary>Carpeta del paquete en behavior_packs.</summary>
     public const string PackFolder = "cubekeeper_estructuras";
 
+    /// <summary>
+    /// Espacio de nombres de los bloques de estructuras ya configurados (uno por orientación y estructura):
+    /// <c>cubekeeper_bloque:&lt;nombre&gt;_&lt;s|n|e|o&gt;</c>.
+    /// </summary>
+    public const string HelperNamespace = "cubekeeper_bloque";
+
     internal static readonly Guid PackUuid = Guid.Parse("b51b6288-f2ed-42e7-b0a3-c6d8df4c6bac");
     private static readonly Guid ModuleUuid = Guid.Parse("0395ae15-7254-4bfb-8f77-9b4375bc31d7");
 
@@ -68,6 +74,19 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
             var structures = PackStructuresDir(dir);
             if (Directory.Exists(structures))
             {
+                if (Directory.EnumerateFiles(structures, "*.mcstructure").Any() && !Directory.Exists(HelpersDir(dir)))
+                {
+                    // Paquete de una versión anterior, sin bloques preparados: se crean ahora (valen tras reiniciar).
+                    _gate.Wait(ct);
+                    try
+                    {
+                        BumpPackAsync(dir, ct).GetAwaiter().GetResult();
+                    }
+                    finally
+                    {
+                        _gate.Release();
+                    }
+                }
                 foreach (var file in Directory.EnumerateFiles(structures, "*.mcstructure"))
                 {
                     var bytes = File.ReadAllBytes(file);
@@ -77,6 +96,16 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
             }
             return result.OrderBy(s => s.Source).ThenBy(s => s.Id, StringComparer.Ordinal).ToList();
         }, ct);
+
+    /// <summary>
+    /// Cuándo cambió por última vez el paquete de estructuras del mundo (null si no hay). Si es posterior al arranque
+    /// del servidor, sus estructuras todavía no se pueden cargar en el juego.
+    /// </summary>
+    public DateTimeOffset? PackChangedAt(string world)
+    {
+        var manifest = Path.Combine(WorldDir(world), "behavior_packs", PackFolder, "manifest.json");
+        return File.Exists(manifest) ? File.GetLastWriteTimeUtc(manifest) : null;
+    }
 
     /// <summary>Contenido .mcstructure de una estructura, o null si no existe.</summary>
     public Task<byte[]?> ReadAsync(string world, string id, StructureSource source, CancellationToken ct = default) =>
@@ -225,6 +254,31 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
                 ["version"] = new JsonArray(version.Select(v => (JsonNode)v).ToArray()),
             }),
         };
+        // Bloques de estructuras ya configurados para cada estructura y orientación.
+        var helpers = HelpersDir(worldDir);
+        if (Directory.Exists(helpers))
+        {
+            Directory.Delete(helpers, recursive: true);
+        }
+        Directory.CreateDirectory(helpers);
+        var structuresDir = PackStructuresDir(worldDir);
+        if (Directory.Exists(structuresDir))
+        {
+            foreach (var file in Directory.EnumerateFiles(structuresDir, "*.mcstructure"))
+            {
+                if (StructureFile.TryReadSize(await File.ReadAllBytesAsync(file, ct).ConfigureAwait(false)) is not { } size)
+                {
+                    continue;
+                }
+                var name = Path.GetFileNameWithoutExtension(file);
+                foreach (var facing in Enum.GetValues<Facing>())
+                {
+                    var helper = StructurePlacement.StructureBlockHelper($"{StructureFile.Namespace}:{name}", size, StructurePlacement.HelperOffset(facing, size));
+                    await File.WriteAllBytesAsync(Path.Combine(helpers, $"{name}_{StructurePlacement.HelperSuffix(facing)}.mcstructure"), helper, ct).ConfigureAwait(false);
+                }
+            }
+        }
+
         var tmp = manifestPath + ".tmp";
         await File.WriteAllTextAsync(tmp, manifest.ToJsonString(new JsonSerializerOptions { WriteIndented = true }), new UTF8Encoding(false), ct).ConfigureAwait(false);
         File.Move(tmp, manifestPath, overwrite: true);
@@ -239,6 +293,9 @@ public sealed class StructureService(BackupService backups, ILogger<StructureSer
         }
         return backups.WorldDirectory(world);
     }
+
+    private static string HelpersDir(string worldDir) =>
+        Path.Combine(worldDir, "behavior_packs", PackFolder, "structures", HelperNamespace);
 
     private static string PackStructuresDir(string worldDir) =>
         Path.Combine(worldDir, "behavior_packs", PackFolder, "structures", StructureFile.Namespace);

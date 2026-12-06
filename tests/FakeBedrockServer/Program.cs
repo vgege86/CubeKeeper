@@ -253,6 +253,50 @@ while ((input = Console.ReadLine()) is not null)
         case "weather" when parts.Length > 1:
             Log($"Changing to {parts[1]} weather");
             break;
+        case "querytarget":
+        {
+            // querytarget @a[name="X"]: como BDS, la altura va a los ojos (1,62 por encima de los pies).
+            var m = System.Text.RegularExpressions.Regex.Match(input, "name=\"([^\"]+)\"");
+            if (m.Success && players.ContainsKey(m.Groups[1].Value))
+            {
+                Log("Target data: [{\"dimension\":0,\"position\":{\"x\":10.5,\"y\":65.62,\"z\":-3.3},\"uniqueId\":\"-12884901887\",\"yRot\":-90.0}]");
+            }
+            else
+            {
+                Log("No targets matched selector");
+            }
+            break;
+        }
+        case "execute" when input.Contains(" run structure ", StringComparison.Ordinal):
+        {
+            var cmd = input[(input.IndexOf(" run structure ", StringComparison.Ordinal) + 15)..].Split(' ');
+            if (cmd.Length >= 2 && cmd[1].Contains("noexiste", StringComparison.Ordinal))
+            {
+                Log($"Unable to find structure {cmd[1]}");
+            }
+            else if (cmd[0] == "save")
+            {
+                Log($"Saved structure {cmd[1]}");
+            }
+            else
+            {
+                Log($"Loaded structure {cmd[1]}");
+            }
+            break;
+        }
+        case "give":
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(input, "name=\"([^\"]+)\"\\] (\\S+)");
+            if (m.Success && players.ContainsKey(m.Groups[1].Value))
+            {
+                Log($"Gave {m.Groups[2].Value} * 1 to {m.Groups[1].Value}");
+            }
+            else
+            {
+                Log("No targets matched selector");
+            }
+            break;
+        }
         case "crash":
             Log("Simulated crash", "ERROR");
             return 139;

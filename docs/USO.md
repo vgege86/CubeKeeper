@@ -114,15 +114,28 @@ Para usar el bloque de estructuras hace falta ser operador (permiso «Operador»
 
 ### Estructuras: llevar una construcción al mundo principal
 
-1. En el mundo de pruebas, rodea la construcción con un **bloque de estructuras** (`/give @s structure_block`) en
-   modo **Guardar**, ponle un nombre (por ejemplo `granja`) y pulsa **Guardar**.
-2. En el panel, sección **Estructuras**: aparece como `mystructure:granja`. **Llevar a otro mundo…** → elige el mundo
+1. En el mundo de pruebas, guárdala de una de estas dos formas (sección **Estructuras**, con el servidor en marcha y
+   tú dentro):
+   - **Darme un bloque de estructuras**: te lo pone en el inventario. Ponlo junto a la construcción, modo **Guardar**,
+     un nombre (por ejemplo `granja`), ajusta el tamaño viendo el contorno y pulsa **Guardar**. Hace falta creativo
+     (el mundo de pruebas ya lo está) y ser operador.
+   - **Sin bloque**: ponte en una esquina de abajo y pulsa **Esquina 1: donde estoy**; ve a la contraria y pulsa
+     **Esquina 2**; ajusta el alto si hace falta, ponle nombre y **Guardar**. La guarda el servidor.
+2. En el panel, sección **Estructuras** (pulsa **Actualizar**): aparece como `mystructure:granja`. **Llevar a otro mundo…** → elige el mundo
    (por defecto, al que se vuelve) y el nombre → **Llevar**. Se guarda antes una copia de ese mundo.
 3. Vuelve al mundo de siempre (o reinicia, si ya estabas en él): la estructura está en el paquete «Estructuras de
    CubeKeeper», activado en ese mundo.
-4. En el juego, pon un bloque de estructuras cerca del sitio, modo **Cargar**, nombre `cubekeeper:granja`. Ajusta
-   posición, giro y espejo viendo el contorno, y pulsa **Cargar**. Lo que hubiera en ese hueco se sustituye; si no
-   queda bien, restaura la copia de antes desde **Copias**.
+4. En el juego, ponte donde la quieras y mira hacia ese lado. En el panel, **Colocar…** en la estructura → tu jugador,
+   giro y espejo → **Colocar delante**. Queda delante de ti, a la altura de los pies y centrada. No hace falta modo
+   creativo ni trucos: lo hace el servidor. Antes guarda lo que había en ese hueco, y **Deshacer** lo deja como estaba
+   (hasta que se reinicie el servidor).
+5. Si prefieres ver el contorno antes de colocarla, **Solo el bloque configurado** pone delante de ti un bloque de
+   estructuras en modo Cargar con el nombre y el tamaño ya puestos. Ábrelo (hace falta creativo y ser operador),
+   ajusta posición, giro y espejo y pulsa **Cargar**. En supervivencia, un botón o una antorcha de redstone junto al
+   bloque la carga tal cual.
+
+Las estructuras guardadas en un mundo también se pueden **Colocar…** en ese mismo mundo sin llevarlas a ninguna parte
+(por ejemplo, para copiar una construcción en el mundo de pruebas).
 
 También se pueden **descargar** como `.mcstructure` (para guardarlas o pasarlas a otra persona) y **subir**
 `.mcstructure` bajados de Internet. CubeKeeper solo lee la base de datos del mundo de origen; en el de destino no la

@@ -135,6 +135,11 @@ public class TestWorldAndStructureTests
         }
         var manifest = Path.Combine(casa, "behavior_packs", StructureService.PackFolder, "manifest.json");
         Assert.Contains("\"data\"", File.ReadAllText(manifest));
+        // Un bloque de estructuras preparado por orientación.
+        Assert.Equal(["granja_buena_e", "granja_buena_n", "granja_buena_o", "granja_buena_s"],
+            Directory.GetFiles(Path.Combine(casa, "behavior_packs", StructureService.PackFolder, "structures", StructureService.HelperNamespace))
+                .Select(Path.GetFileNameWithoutExtension).Order(StringComparer.Ordinal));
+        Assert.NotNull(structures.PackChangedAt("Casa"));
 
         // Cada cambio sube la versión para que las consolas vuelvan a descargar el paquete.
         await structures.UploadAsync("Casa", new MemoryStream(StructureTestData.Mcstructure(1, 1, 1)), "otra");
