@@ -227,6 +227,15 @@ cada cambio importante y a mano con **Hacer copia ahora**. Se guardan en `/data/
 Mapa del mundo con uNmINeD o bedrock-viz, que se instalan desde la propia página (desde su web oficial). Se genera
 cada noche y con **Generar ahora**. Los operadores lo ven, pero no lo configuran.
 
+## Comprobar funciones
+
+Solo administradores, en el **mundo de pruebas**, con el servidor en marcha y alguien dentro. **Comprobar** prueba con
+el juego de verdad lo que no se puede probar fuera: leer dónde está el jugador, dar órdenes desde la consola, guardar
+una estructura y cargarla con cada giro y espejo, colocar delante y deshacer, y llevar al jugador. Construye unos
+bloques junto a él (encima de su cabeza) y los borra al terminar. Cada paso sale con **OK**, **Aviso** o **Falla**; si
+algo falla, el texto de abajo es lo que hay que pasar al pedir ayuda (incluye lo que respondió el servidor y, si un
+giro no cuadra, cuál aplica el juego en realidad).
+
 ## Consola
 
 La salida del servidor en vivo y una barra para enviar comandos de BDS (`list`, `say`, `kick`…).

@@ -7,6 +7,14 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 
 ---
 
+## Comprobar funciones (hazla la primera)
+
+| # | Prueba | Resultado esperado |
+|---|---|---|
+| 1 | **Mundos → Ir al mundo de pruebas**, arrancar, entrar en el juego y quedarse quieto en un sitio despejado; **Comprobar → Comprobar** | Todos los pasos en **OK**; los bloques de prueba aparecen un momento encima de la cabeza y desaparecen |
+| 2 | Si algún paso sale en **Falla** o **Aviso** | Copiar el texto del informe y pasarlo: dice qué respondió el servidor y qué giro aplica |
+| 3 | **Auditoría** | «Comprobó las funciones» con el resultado |
+
 ## Avisos de recursos
 
 | # | Prueba | Resultado esperado |

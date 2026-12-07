@@ -15,6 +15,9 @@ using System.Net.Sockets;
 
 const string Version = "1.26.0.2";
 var players = new Dictionary<string, string>(StringComparer.Ordinal);
+// Un mundo mínimo de bloques para fill, setblock, testforblock y structure save/load (con giro y espejo).
+var blocks = new Dictionary<(int X, int Y, int Z), string>();
+var structures = new Dictionary<string, (int SX, int SY, int SZ, Dictionary<(int X, int Y, int Z), string> Cells)>(StringComparer.Ordinal);
 
 static void Log(string message, string level = "INFO") =>
     Console.WriteLine($"[{DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss:fff", CultureInfo.InvariantCulture)} {level}] {message}");
@@ -294,19 +297,91 @@ while ((input = Console.ReadLine()) is not null)
             }
             break;
         }
+        case "execute" when input.Contains(" run fill ", StringComparison.Ordinal):
+        {
+            var a = input[(input.IndexOf(" run fill ", StringComparison.Ordinal) + 10)..].Split(' ');
+            var n = a.Take(6).Select(v => int.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+            var count = 0;
+            for (var x = Math.Min(n[0], n[3]); x <= Math.Max(n[0], n[3]); x++)
+            {
+                for (var y = Math.Min(n[1], n[4]); y <= Math.Max(n[1], n[4]); y++)
+                {
+                    for (var z = Math.Min(n[2], n[5]); z <= Math.Max(n[2], n[5]); z++)
+                    {
+                        if (a[6] == "air") { blocks.Remove((x, y, z)); } else { blocks[(x, y, z)] = a[6]; }
+                        count++;
+                    }
+                }
+            }
+            Log($"{count} blocks filled");
+            break;
+        }
+        case "execute" when input.Contains(" run setblock ", StringComparison.Ordinal):
+        {
+            var a = input[(input.IndexOf(" run setblock ", StringComparison.Ordinal) + 14)..].Split(' ');
+            blocks[(int.Parse(a[0], CultureInfo.InvariantCulture), int.Parse(a[1], CultureInfo.InvariantCulture), int.Parse(a[2], CultureInfo.InvariantCulture))] = a[3];
+            Log("Block placed");
+            break;
+        }
+        case "execute" when input.Contains(" run testforblock ", StringComparison.Ordinal):
+        {
+            var a = input[(input.IndexOf(" run testforblock ", StringComparison.Ordinal) + 18)..].Split(' ');
+            var key = (int.Parse(a[0], CultureInfo.InvariantCulture), int.Parse(a[1], CultureInfo.InvariantCulture), int.Parse(a[2], CultureInfo.InvariantCulture));
+            var here = blocks.GetValueOrDefault(key, "air");
+            Log(here == a[3] ? $"Successfully found the block at {a[0]},{a[1]},{a[2]}." : $"The block at {a[0]},{a[1]},{a[2]} is {here} (expected: {a[3]}).");
+            break;
+        }
+        case "structure" when parts.Length > 2 && parts[1] == "delete":
+            structures.Remove(parts[2]);
+            Log($"Deleted structure {parts[2]}");
+            break;
         case "execute" when input.Contains(" run structure ", StringComparison.Ordinal):
         {
             var cmd = input[(input.IndexOf(" run structure ", StringComparison.Ordinal) + 15)..].Split(' ');
+            int N(int i) => int.Parse(cmd[i], CultureInfo.InvariantCulture);
             if (cmd.Length >= 2 && cmd[1].Contains("noexiste", StringComparison.Ordinal))
             {
                 Log($"Unable to find structure {cmd[1]}");
             }
             else if (cmd[0] == "save")
             {
+                if (cmd.Length >= 8)
+                {
+                    var (x0, y0, z0) = (Math.Min(N(2), N(5)), Math.Min(N(3), N(6)), Math.Min(N(4), N(7)));
+                    var (sx, sy, sz) = (Math.Abs(N(5) - N(2)) + 1, Math.Abs(N(6) - N(3)) + 1, Math.Abs(N(7) - N(4)) + 1);
+                    var cells = new Dictionary<(int X, int Y, int Z), string>();
+                    for (var x = 0; x < sx; x++) { for (var y = 0; y < sy; y++) { for (var z = 0; z < sz; z++)
+                    {
+                        if (blocks.TryGetValue((x0 + x, y0 + y, z0 + z), out var b)) { cells[(x, y, z)] = b; }
+                    } } }
+                    structures[cmd[1]] = (sx, sy, sz, cells);
+                }
                 Log($"Saved structure {cmd[1]}");
             }
             else
             {
+                if (cmd.Length >= 5 && structures.TryGetValue(cmd[1], out var st))
+                {
+                    var rotation = cmd.Length > 5 ? int.Parse(cmd[5].Replace("_degrees", "", StringComparison.Ordinal), CultureInfo.InvariantCulture) : 0;
+                    var mirror = cmd.Length > 6 ? cmd[6] : "none";
+                    var (ox, oy, oz) = (N(2), N(3), N(4));
+                    var (nsx, nsz) = rotation is 90 or 270 ? (st.SZ, st.SX) : (st.SX, st.SZ);
+                    for (var x = 0; x < nsx; x++) { for (var y = 0; y < st.SY; y++) { for (var z = 0; z < nsz; z++) { blocks.Remove((ox + x, oy + y, oz + z)); } } }
+                    foreach (var ((x, y, z), b) in st.Cells)
+                    {
+                        // Como lo entiende CubeKeeper: espejo antes que giro, giro horario visto desde arriba.
+                        var mx = mirror is "x" or "xz" ? st.SX - 1 - x : x;
+                        var mz = mirror is "z" or "xz" ? st.SZ - 1 - z : z;
+                        var (nx, nz) = rotation switch
+                        {
+                            90 => (st.SZ - 1 - mz, mx),
+                            180 => (st.SX - 1 - mx, st.SZ - 1 - mz),
+                            270 => (mz, st.SX - 1 - mx),
+                            _ => (mx, mz),
+                        };
+                        blocks[(ox + nx, oy + y, oz + nz)] = b;
+                    }
+                }
                 Log($"Loaded structure {cmd[1]}");
             }
             break;
