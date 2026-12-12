@@ -292,4 +292,37 @@ public sealed class NotifierTests : IDisposable
             Directory.Delete(_root, recursive: true);
         }
     }
+
+    [Fact]
+    public async Task Reminds_to_check_the_functions_once_when_BDS_changes_version()
+    {
+        var handler = new CaptureHandler();
+        var notifier = Create(_root, handler);
+        var state = new AppStateStore(new DataPaths(_root));
+        var watcher = new CubeKeeper.Infrastructure.Notifications.NotificationWatcher(null!, notifier, state);
+
+        watcher.RemindSelfTest("1.26.0.2"); // nunca comprobado: lo dice el Panel, no el móvil
+        state.Update(s => s with { LastSelfTest = new SelfTestRecord(DateTimeOffset.UtcNow, "1.26.0.2", 0, 0) });
+        watcher.RemindSelfTest("1.26.0.2"); // misma versión: nada
+        Assert.Empty(handler.Requests);
+
+        watcher.RemindSelfTest("1.26.10.4");
+        watcher.RemindSelfTest("1.26.10.4");
+        await WaitUntilAsync(() => handler.Requests.Count > 0);
+        await Task.Delay(100);
+        var (_, body) = Assert.Single(handler.Requests);
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal("Vuelve a comprobar las funciones", json.RootElement.GetProperty("title").GetString());
+        Assert.Contains("1.26.10.4", json.RootElement.GetProperty("message").GetString());
+        Assert.EndsWith("/comprobar", json.RootElement.GetProperty("click").GetString());
+        Assert.Equal("1.26.10.4", state.Current.SelfTestReminderVersion);
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 100 && !condition(); i++)
+        {
+            await Task.Delay(20);
+        }
+    }
 }

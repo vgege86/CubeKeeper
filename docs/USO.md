@@ -236,6 +236,11 @@ bloques junto a él (encima de su cabeza) y los borra al terminar. Cada paso sal
 algo falla, el texto de abajo es lo que hay que pasar al pedir ayuda (incluye lo que respondió el servidor y, si un
 giro no cuadra, cuál aplica el juego en realidad).
 
+El panel recuerda la última comprobación y con qué versión de BDS se hizo. Si BDS cambia de versión (una actualización
+automática, por ejemplo), el **Panel** lo dice y llega un aviso al móvil (tipo «Actualizaciones»), una vez por versión,
+para volver a comprobar: una versión nueva puede cambiar cómo responde el juego. El Panel también lo recuerda si no se ha
+comprobado nunca o si la última tuvo fallos.
+
 ## Consola
 
 La salida del servidor en vivo y una barra para enviar comandos de BDS (`list`, `say`, `kick`…).

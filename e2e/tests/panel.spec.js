@@ -586,6 +586,7 @@ test('Comprobar funciones: en el mundo de pruebas, con un jugador dentro, todo s
   await interactive(page);
   await page.click('button:has-text("Arrancar")');
   await expect(page.locator('.badge-ok').first()).toBeVisible({ timeout: 30_000 });
+  await expect(page.locator('.alert-warn', { hasText: 'no se han comprobado nunca' })).toBeVisible();
   await page.goto('/consola');
   await interactive(page);
   await page.fill('.command-bar input', 'join Prueba 2535400000000031');
@@ -601,11 +602,14 @@ test('Comprobar funciones: en el mundo de pruebas, con un jugador dentro, todo s
   await expect(informe).not.toHaveValue(/FALLA|AVISO/);
   await expect(page.locator('.selftest-steps li .badge-ok')).toHaveCount(await page.locator('.selftest-steps li').count());
 
+  await expect(page.locator('.selftest-last')).toContainText('todo bien');
+
   await page.goto('/auditoria');
   await expect(page.getByText('Comprobó las funciones').first()).toBeVisible();
 
   await page.goto('/');
   await interactive(page);
+  await expect(page.locator('.alert-warn', { hasText: 'comprobado' })).toHaveCount(0);
   await page.click('button:has-text("Parar")');
   await expect(page.locator('.badge-ok')).toHaveCount(0, { timeout: 30_000 });
   await page.goto('/mundos');

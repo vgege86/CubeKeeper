@@ -7,6 +7,7 @@ using CubeKeeper.Core.Worlds;
 using CubeKeeper.Infrastructure.Game;
 using CubeKeeper.Infrastructure.Players;
 using CubeKeeper.Infrastructure.Process;
+using CubeKeeper.Infrastructure.State;
 using Microsoft.Extensions.Logging;
 
 namespace CubeKeeper.Infrastructure.Worlds;
@@ -20,6 +21,27 @@ public enum SelfTestStatus
 
 /// <param name="Reply">Lo que contestó el servidor (para diagnosticar).</param>
 public sealed record SelfTestStep(string Name, SelfTestStatus Status, string Detail, string? Reply = null);
+
+/// <summary>Por qué conviene volver a comprobar las funciones.</summary>
+public enum SelfTestReminderReason
+{
+    /// <summary>No se ha comprobado nunca.</summary>
+    Never,
+    /// <summary>BDS ha cambiado de versión desde la última comprobación.</summary>
+    VersionChanged,
+    /// <summary>La última comprobación tuvo fallos.</summary>
+    Failed,
+}
+
+public sealed record SelfTestReminder(SelfTestReminderReason Reason, SelfTestRecord? Last, string RunningVersion)
+{
+    public string Text => Reason switch
+    {
+        SelfTestReminderReason.Never => $"Las funciones de colocar, guardar y llevar no se han comprobado nunca con este servidor (BDS {RunningVersion}).",
+        SelfTestReminderReason.VersionChanged => $"BDS ha cambiado a la {RunningVersion} y las funciones se comprobaron con la {Last?.Version ?? "?"}: una versión nueva puede cambiar cómo responde el juego.",
+        _ => $"La última comprobación de funciones (BDS {Last?.Version ?? "?"}) tuvo fallos.",
+    };
+}
 
 /// <summary>
 /// Comprueba con el servidor de verdad lo que las pruebas automáticas no pueden: que se lee bien la posición, que las
@@ -36,6 +58,8 @@ public sealed class SelfTestService(
     StructurePlacer placer,
     TeleportService teleports,
     WorldService worlds,
+    AppStateStore state,
+    TimeProvider time,
     ILogger<SelfTestService> logger)
 {
     /// <summary>Estructura de prueba (la forma: 3 × 1 × 2, de piedra con un bloque de oro en la esquina noroeste).</summary>
@@ -56,6 +80,29 @@ public sealed class SelfTestService(
     private readonly SemaphoreSlim _gate = new(1, 1);
 
     public bool Running => _gate.CurrentCount == 0;
+
+    /// <summary>Resultado de la última comprobación.</summary>
+    public SelfTestRecord? Last => state.Current.LastSelfTest;
+
+    /// <summary>Si hay que volver a comprobar con la versión de BDS en marcha; null si no hace falta o no se sabe la versión.</summary>
+    public SelfTestReminder? Reminder(string? runningVersion) => Remind(Last, runningVersion);
+
+    internal static SelfTestReminder? Remind(SelfTestRecord? last, string? runningVersion)
+    {
+        if (string.IsNullOrEmpty(runningVersion))
+        {
+            return null;
+        }
+        if (last is null)
+        {
+            return new SelfTestReminder(SelfTestReminderReason.Never, null, runningVersion);
+        }
+        if (last.Version is not null && last.Version != runningVersion)
+        {
+            return new SelfTestReminder(SelfTestReminderReason.VersionChanged, last, runningVersion);
+        }
+        return last.Failed > 0 ? new SelfTestReminder(SelfTestReminderReason.Failed, last, runningVersion) : null;
+    }
 
     public async Task<IReadOnlyList<SelfTestStep>> RunAsync(string player, IProgress<SelfTestStep>? progress = null, CancellationToken ct = default)
     {
@@ -197,6 +244,13 @@ public sealed class SelfTestService(
         {
             logger.LogInformation("Comprobación de funciones con {Player}: {Result}", player,
                 string.Join(", ", steps.Select(s => $"{s.Name}={s.Status}")));
+            // Solo cuenta si llegó a hablar con el jugador (si no estaba, no se ha comprobado nada).
+            if (steps.Count > 1)
+            {
+                var record = new SelfTestRecord(time.GetUtcNow(), server.Snapshot.RunningVersion,
+                    steps.Count(s => s.Status == SelfTestStatus.Failed), steps.Count(s => s.Status == SelfTestStatus.Warning));
+                state.Update(s => s with { LastSelfTest = record });
+            }
             _gate.Release();
         }
     }

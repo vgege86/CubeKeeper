@@ -24,7 +24,7 @@ public class SelfTestServiceTests
         return new SelfTestService(f.Supervisor, runner, positions,
             new StructurePlacer(f.Supervisor, runner, positions, NullLogger<StructurePlacer>.Instance),
             new TeleportService(runner, positions, backups, f.State, NullLogger<TeleportService>.Instance),
-            worlds, NullLogger<SelfTestService>.Instance);
+            worlds, f.State, TimeProvider.System, NullLogger<SelfTestService>.Instance);
     }
 
     [Fact]
@@ -53,6 +53,7 @@ public class SelfTestServiceTests
         // Sin el jugador dentro: lo dice y para.
         var none = await test.RunAsync("Papa");
         Assert.Equal(SelfTestStatus.Failed, Assert.Single(none).Status);
+        Assert.Null(f.State.Current.LastSelfTest); // sin jugador no se ha comprobado nada
 
         await f.Supervisor.SendCommandAsync("join Papa 2535400000000001");
         var reported = new List<SelfTestStep>();
@@ -71,5 +72,26 @@ public class SelfTestServiceTests
         var report = SelfTestService.Report(steps, "1.26.0.2");
         Assert.Contains("[OK] Giro de 90°", report);
         Assert.Contains("BDS 1.26.0.2", report);
+
+        var last = Assert.IsType<SelfTestRecord>(f.State.Current.LastSelfTest);
+        Assert.Equal(0, last.Failed);
+        Assert.Equal(f.Supervisor.Snapshot.RunningVersion, last.Version);
+        Assert.Null(test.Reminder(last.Version));
+    }
+
+    [Fact]
+    public void Reminds_when_never_checked_the_version_changed_or_something_failed()
+    {
+        var at = DateTimeOffset.UtcNow;
+        Assert.Null(SelfTestService.Remind(null, null)); // sin saber la versión, no se dice nada
+        Assert.Equal(SelfTestReminderReason.Never, SelfTestService.Remind(null, "1.26.0.2")?.Reason);
+        Assert.Null(SelfTestService.Remind(new SelfTestRecord(at, "1.26.0.2", 0, 1), "1.26.0.2"));
+
+        var changed = SelfTestService.Remind(new SelfTestRecord(at, "1.26.0.2", 0, 0), "1.26.10.4");
+        Assert.Equal(SelfTestReminderReason.VersionChanged, changed?.Reason);
+        Assert.Contains("1.26.10.4", changed!.Text);
+        Assert.Contains("1.26.0.2", changed.Text);
+
+        Assert.Equal(SelfTestReminderReason.Failed, SelfTestService.Remind(new SelfTestRecord(at, "1.26.0.2", 2, 0), "1.26.0.2")?.Reason);
     }
 }

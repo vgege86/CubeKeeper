@@ -4,11 +4,13 @@
 @inherits AuditedPage
 @implements IDisposable
 @using CubeKeeper.Infrastructure.Worlds
+@using CubeKeeper.Web.Formatting
 @inject SelfTestService SelfTest
 @inject WorldService Worlds
 @inject IPlayerPresence Presence
 @inject IServerController Server
 @inject ILogger<SelfTestPage> Logger
+@inject TimeProvider Time
 
 <PageTitle>Comprobar funciones · CubeKeeper</PageTitle>
 
@@ -19,6 +21,29 @@
     guardar y cargar estructuras con cada giro y espejo, colocar delante y deshacer, y llevar a un jugador. Construye unos
     bloques junto al jugador y los borra al terminar, así que solo se puede en el <a href="/mundos">mundo de pruebas</a>.
 </p>
+
+@if (SelfTest.Last is { } last)
+{
+    <p class="selftest-last">
+        Última comprobación: @Format.When(last.At, Time), con BDS @(last.Version ?? "?"):
+        @if (last.Failed > 0)
+        {
+            <span class="badge badge-error">@last.Failed @(last.Failed == 1 ? "falla" : "fallan")</span>
+        }
+        else if (last.Warnings > 0)
+        {
+            <span class="badge badge-busy">todo bien salvo @last.Warnings @(last.Warnings == 1 ? "aviso" : "avisos")</span>
+        }
+        else
+        {
+            <span class="badge badge-ok">todo bien</span>
+        }
+        @if (SelfTest.Reminder(Server.Snapshot.RunningVersion) is { Reason: SelfTestReminderReason.VersionChanged } r)
+        {
+            <br /><span class="muted">Ahora va con la @r.RunningVersion: conviene volver a comprobar.</span>
+        }
+    </p>
+}
 
 @if (_message is not null)
 {

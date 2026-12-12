@@ -376,3 +376,4 @@ a.user:hover { text-decoration: underline; }
 .selftest-steps { list-style: none; padding: 0; margin: 0; display: grid; gap: 0.5rem; }
 .selftest-steps .badge { min-width: 3.5rem; text-align: center; margin-right: 0.4rem; }
 .selftest-report { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.selftest-last { margin: 0 0 1rem; }

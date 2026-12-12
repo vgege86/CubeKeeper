@@ -28,6 +28,7 @@
 @inject CubeKeeper.Infrastructure.Storage.StorageService Storage
 @inject RestartScheduler Restarts
 @inject CubeKeeper.Infrastructure.Resources.ResourceMonitor Resources
+@inject CubeKeeper.Infrastructure.Worlds.SelfTestService SelfTest
 
 <PageTitle>Panel · CubeKeeper</PageTitle>
 
@@ -43,6 +44,12 @@
     <p class="alert alert-warn" role="status">
         Queda poco espacio: @string.Join(" · ", _lowDisks.Select(d => $"{d.Label}, {Format.Size(d.Free)} libres")).
         <a href="/copias">Ver en Copias</a>
+    </p>
+}
+@if (_isAdmin && SelfTest.Reminder(_snap.RunningVersion) is { } selfTestReminder)
+{
+    <p class="alert alert-warn" role="status">
+        @selfTestReminder.Text <a href="/comprobar">Comprobar funciones</a>
     </p>
 }
 @if (!KeySecret.IsSet)

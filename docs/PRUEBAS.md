@@ -14,6 +14,8 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 | 1 | **Mundos → Ir al mundo de pruebas**, arrancar, entrar en el juego y quedarse quieto en un sitio despejado; **Comprobar → Comprobar** | Todos los pasos en **OK**; los bloques de prueba aparecen un momento encima de la cabeza y desaparecen |
 | 2 | Si algún paso sale en **Falla** o **Aviso** | Copiar el texto del informe y pasarlo: dice qué respondió el servidor y qué giro aplica |
 | 3 | **Auditoría** | «Comprobó las funciones» con el resultado |
+| 4 | Antes de comprobar, en el **Panel** | Aviso «no se han comprobado nunca»; tras comprobar sin fallos, desaparece |
+| 5 | Tras la próxima actualización de BDS | Aviso en el Panel y en el móvil «Vuelve a comprobar las funciones» (solo uno por versión) |
 
 ## Avisos de recursos
 

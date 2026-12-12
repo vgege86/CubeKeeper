@@ -2,12 +2,17 @@ using CubeKeeper.Core.Abstractions;
 using CubeKeeper.Core.Logs;
 using CubeKeeper.Core.Notifications;
 using CubeKeeper.Core.Server;
+using CubeKeeper.Infrastructure.State;
+using CubeKeeper.Infrastructure.Worlds;
 using Microsoft.Extensions.Hosting;
 
 namespace CubeKeeper.Infrastructure.Notifications;
 
-/// <summary>Convierte en avisos lo que pasa en el servidor: caídas y entradas y salidas de jugadores.</summary>
-public sealed class NotificationWatcher(IServerController server, Notifier notifier) : IHostedService
+/// <summary>
+/// Convierte en avisos lo que pasa en el servidor: caídas, entradas y salidas de jugadores, y que BDS ha cambiado de
+/// versión desde la última «Comprobar funciones».
+/// </summary>
+public sealed class NotificationWatcher(IServerController server, Notifier notifier, AppStateStore state) : IHostedService
 {
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -26,6 +31,7 @@ public sealed class NotificationWatcher(IServerController server, Notifier notif
 
     private void OnState(ServerSnapshot snap)
     {
+        RemindSelfTest(snap.RunningVersion);
         Notification? n = snap.Status switch
         {
             ServerStatus.Crashed => new Notification(NotificationKind.ServerDown, "El servidor se ha caído",
@@ -38,6 +44,23 @@ public sealed class NotificationWatcher(IServerController server, Notifier notif
         {
             _ = notifier.NotifyAsync(n);
         }
+    }
+
+    /// <summary>
+    /// Una vez por versión: si ya se había comprobado con otra, avisa de volver a comprobar. Si no se ha comprobado nunca
+    /// no avisa al móvil (ya lo dice el Panel).
+    /// </summary>
+    internal void RemindSelfTest(string? runningVersion)
+    {
+        var current = state.Current;
+        if (SelfTestService.Remind(current.LastSelfTest, runningVersion) is not { Reason: SelfTestReminderReason.VersionChanged } reminder ||
+            current.SelfTestReminderVersion == reminder.RunningVersion)
+        {
+            return;
+        }
+        state.Update(s => s with { SelfTestReminderVersion = reminder.RunningVersion });
+        _ = notifier.NotifyAsync(new Notification(NotificationKind.Update, "Vuelve a comprobar las funciones",
+            reminder.Text + " Entra en el mundo de pruebas y pulsa Comprobar.", $"selftest:{reminder.RunningVersion}", NotificationPriority.Default, "/comprobar"));
     }
 
     private void OnLogEvent(BdsLogEvent evt)
