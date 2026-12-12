@@ -1,0 +1,162 @@
+@page "/comprobar"
+@attribute [Authorize(Roles = PanelRoles.Admin)]
+@rendermode InteractiveServer
+@inherits AuditedPage
+@implements IDisposable
+@using CubeKeeper.Infrastructure.Worlds
+@inject SelfTestService SelfTest
+@inject WorldService Worlds
+@inject IPlayerPresence Presence
+@inject IServerController Server
+@inject ILogger<SelfTestPage> Logger
+
+<PageTitle>Comprobar funciones · CubeKeeper</PageTitle>
+
+<h1>Comprobar funciones</h1>
+
+<p class="muted">
+    Prueba en el servidor de verdad lo que depende de cómo responde el juego: leer dónde estás, dar órdenes desde la consola,
+    guardar y cargar estructuras con cada giro y espejo, colocar delante y deshacer, y llevar a un jugador. Construye unos
+    bloques junto al jugador y los borra al terminar, así que solo se puede en el <a href="/mundos">mundo de pruebas</a>.
+</p>
+
+@if (_message is not null)
+{
+    <p class="alert alert-error" role="status">@_message</p>
+}
+
+<section class="card">
+    @if (Worlds.TestWorld is null)
+    {
+        <p>Entra primero en el mundo de pruebas desde <a href="/mundos">Mundos</a>.</p>
+    }
+    else if (!Server.Snapshot.Status.IsProcessAlive())
+    {
+        <p>Arranca el servidor y entra en el juego.</p>
+    }
+    else if (Presence.Online.Count == 0)
+    {
+        <p>No hay nadie conectado: entra en el juego y quédate quieto en un sitio despejado.</p>
+    }
+    else
+    {
+        <div class="selftest-form">
+            <label>
+                Jugador
+                <select value="@SelectedPlayer" @onchange="e => _player = e.Value?.ToString()" disabled="@_running">
+                    @foreach (var p in Presence.Online)
+                    {
+                        <option value="@p.Name">@p.Name</option>
+                    }
+                </select>
+            </label>
+            <button class="btn btn-primary" @onclick="RunAsync" disabled="@(_running || SelfTest.Running)">Comprobar</button>
+        </div>
+        <p class="muted">Quédate quieto mientras dura (unos segundos). Al final te llevará a donde estás.</p>
+    }
+</section>
+
+@if (_steps.Count > 0)
+{
+    <section class="card">
+        <h2>Resultado</h2>
+        <ul class="selftest-steps">
+            @foreach (var s in _steps)
+            {
+                <li>
+                    <span class="badge @BadgeClass(s.Status)">@BadgeText(s.Status)</span>
+                    <strong>@s.Name</strong>: @s.Detail
+                    @if (!string.IsNullOrEmpty(s.Reply) && s.Status != SelfTestStatus.Ok)
+                    {
+                        <br /><span class="muted">Servidor: @s.Reply</span>
+                    }
+                </li>
+            }
+        </ul>
+        @if (_running)
+        {
+            <p class="muted" role="status">Comprobando…</p>
+        }
+        else
+        {
+            <p class="muted">Si algo falla, copia este texto y pásalo al pedir ayuda:</p>
+            <textarea class="selftest-report" readonly rows="@(_steps.Count + 2)" aria-label="Informe">@SelfTestService.Report(_steps, Server.Snapshot.RunningVersion)</textarea>
+        }
+    </section>
+}
+
+@code {
+    private readonly List<SelfTestStep> _steps = [];
+    private string? _player;
+    private bool _running;
+    private string? _message;
+
+    protected override void OnInitialized()
+    {
+        Presence.Changed += OnChanged;
+        Server.StateChanged += OnStateChanged;
+    }
+
+    private string? SelectedPlayer =>
+        Presence.Online.Any(p => p.Name == _player) ? _player : Presence.Online.FirstOrDefault()?.Name;
+
+    private async Task RunAsync()
+    {
+        if (SelectedPlayer is not { } player)
+        {
+            return;
+        }
+        _steps.Clear();
+        _message = null;
+        _running = true;
+        var progress = new Progress<SelfTestStep>(s => _ = InvokeAsync(() =>
+        {
+            if (_running && !_steps.Contains(s))
+            {
+                _steps.Add(s);
+                StateHasChanged();
+            }
+        }));
+        try
+        {
+            var result = await SelfTest.RunAsync(player, progress);
+            _steps.Clear();
+            _steps.AddRange(result);
+            var failed = result.Count(s => s.Status == SelfTestStatus.Failed);
+            await AuditAsync("selftest.run", player, failed == 0 ? "todo bien" : $"{failed} fallan");
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or ArgumentException or TimeoutException)
+        {
+            Logger.LogWarning(ex, "Comprobación fallida");
+            _message = ex.Message;
+        }
+        finally
+        {
+            _running = false;
+        }
+    }
+
+    private static string BadgeClass(SelfTestStatus s) => s switch
+    {
+        SelfTestStatus.Ok => "badge-ok",
+        SelfTestStatus.Warning => "badge-busy",
+        _ => "badge-error",
+    };
+
+    private static string BadgeText(SelfTestStatus s) => s switch
+    {
+        SelfTestStatus.Ok => "OK",
+        SelfTestStatus.Warning => "Aviso",
+        _ => "Falla",
+    };
+
+    private void OnChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private void OnStateChanged(ServerSnapshot _) => OnChanged();
+
+    public void Dispose()
+    {
+        Presence.Changed -= OnChanged;
+        Server.StateChanged -= OnStateChanged;
+    }
+}

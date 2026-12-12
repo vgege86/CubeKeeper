@@ -53,16 +53,7 @@ public sealed class StructureBlocks
         {
             for (var z = 0; z < sz; z++)
             {
-                var mx = flipX ? sx - 1 - x : x;
-                var mz = flipZ ? sz - 1 - z : z;
-                // Giro horario visto desde arriba (norte arriba): el norte pasa al este.
-                var (nx, nz) = rotation switch
-                {
-                    90 => (sz - 1 - mz, mx),
-                    180 => (sx - 1 - mx, sz - 1 - mz),
-                    270 => (mz, sx - 1 - mx),
-                    _ => (mx, mz),
-                };
+                var (nx, nz) = TransformCell(sx, sz, x, z, rotation, mirror);
                 for (var y = 0; y < sy; y++)
                 {
                     result[(nx * size.Y + y) * size.Z + nz] = _indices[(x * sy + y) * sz + z];
@@ -70,6 +61,23 @@ public sealed class StructureBlocks
             }
         }
         return new StructureBlocks(size, Palette, result);
+    }
+
+    /// <summary>
+    /// Dónde acaba la columna (x, z) de una estructura de <paramref name="sx"/> × <paramref name="sz"/> al cargarla con
+    /// ese giro y espejo (el espejo antes del giro; giro horario visto desde arriba: el norte pasa al este).
+    /// </summary>
+    public static (int X, int Z) TransformCell(int sx, int sz, int x, int z, int rotation, string mirror)
+    {
+        var mx = mirror is "x" or "xz" ? sx - 1 - x : x;
+        var mz = mirror is "z" or "xz" ? sz - 1 - z : z;
+        return rotation switch
+        {
+            90 => (sz - 1 - mz, mx),
+            180 => (sx - 1 - mx, sz - 1 - mz),
+            270 => (mz, sx - 1 - mx),
+            _ => (mx, mz),
+        };
     }
 
     /// <summary>Lee los bloques; null si no es una estructura o es demasiado grande para dibujarla.</summary>

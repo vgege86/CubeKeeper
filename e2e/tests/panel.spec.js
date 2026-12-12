@@ -29,7 +29,7 @@ test('las páginas cargan sin errores en el navegador ni avisos de claves sin ci
   await login(page, ADMIN);
   await expect(page.getByText('sin cifrar en /data/keys')).toHaveCount(0);
   for (const path of ['/', '/jugadores', '/familia', '/juego', '/donde', '/mapa', '/acceso', '/mundos', '/estructuras', '/realms', '/complementos',
-    '/ajustes', '/copias', '/consola', '/avisos', '/auditoria', '/usuarios', '/cuenta']) {
+    '/ajustes', '/copias', '/comprobar', '/consola', '/avisos', '/auditoria', '/usuarios', '/cuenta']) {
     const res = await page.goto(path);
     expect(res?.status(), path).toBe(200);
     await expect(page.locator('h1').first(), path).toBeVisible();
@@ -568,4 +568,48 @@ test('Biblioteca: subir, ver la vista previa, llevar a un mundo y volver a guard
 
   await page.goto('/estructuras');
   await expect(page.locator('.struct-card', { hasText: 'casita_roja' })).toContainText(`de «${mundo}»`);
+});
+
+test('Comprobar funciones: en el mundo de pruebas, con un jugador dentro, todo sale bien', async ({ page }) => {
+  await login(page, ADMIN);
+  await page.goto('/comprobar');
+  await interactive(page);
+  await expect(page.locator('section.card').first()).toContainText('Entra primero en el mundo de pruebas');
+
+  await page.goto('/mundos');
+  await interactive(page);
+  const vuelta = await page.locator('tbody tr:has(.badge-ok) strong').first().textContent();
+  await page.click('button:has-text("Ir al mundo de pruebas")');
+  await expect(page.locator('.alert-ok')).toContainText('Mundo de pruebas preparado');
+
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Arrancar")');
+  await expect(page.locator('.badge-ok').first()).toBeVisible({ timeout: 30_000 });
+  await page.goto('/consola');
+  await interactive(page);
+  await page.fill('.command-bar input', 'join Prueba 2535400000000031');
+  await page.click('.command-bar button');
+  await expect(page.locator('.console')).toContainText('join Prueba');
+
+  await page.goto('/comprobar');
+  await interactive(page);
+  await page.click('button:has-text("Comprobar")');
+  const informe = page.locator('textarea.selftest-report');
+  await expect(informe).toBeVisible({ timeout: 60_000 });
+  await expect(informe).toHaveValue(/\[OK\] Llevar a/);
+  await expect(informe).not.toHaveValue(/FALLA|AVISO/);
+  await expect(page.locator('.selftest-steps li .badge-ok')).toHaveCount(await page.locator('.selftest-steps li').count());
+
+  await page.goto('/auditoria');
+  await expect(page.getByText('Comprobó las funciones').first()).toBeVisible();
+
+  await page.goto('/');
+  await interactive(page);
+  await page.click('button:has-text("Parar")');
+  await expect(page.locator('.badge-ok')).toHaveCount(0, { timeout: 30_000 });
+  await page.goto('/mundos');
+  await interactive(page);
+  await page.click(`button:has-text("Volver a «${vuelta}»")`);
+  await expect(page.locator('.alert-ok')).toContainText(`De vuelta en «${vuelta}»`);
 });
