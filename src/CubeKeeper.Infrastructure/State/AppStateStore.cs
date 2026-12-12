@@ -42,6 +42,12 @@ public sealed record AppState
     /// <summary>Última comprobación de una copia (que se puede restaurar).</summary>
     public BackupCheckRecord? BackupCheck { get; init; }
 
+    /// <summary>Resultado de la última «Comprobar funciones», con la versión de BDS con la que se hizo.</summary>
+    public SelfTestRecord? LastSelfTest { get; init; }
+
+    /// <summary>Versión de BDS de la que ya se avisó al móvil que hay que volver a comprobar.</summary>
+    public string? SelfTestReminderVersion { get; init; }
+
     /// <summary>Reinicio diario de BDS (desde el Panel).</summary>
     public RestartSettings Restart { get; init; } = new();
 
@@ -117,6 +123,9 @@ public sealed record McxboxBroadcastWatch(
 public sealed record RestartRecord(DateTimeOffset At, bool Restarted, string Message);
 
 public sealed record BackupCheckRecord(DateTimeOffset At, string File, bool Ok, string Message);
+
+/// <param name="Version">Versión de BDS en marcha al comprobar (null si no se sabía).</param>
+public sealed record SelfTestRecord(DateTimeOffset At, string? Version, int Failed, int Warnings);
 
 public sealed record UpdateRecord(DateTimeOffset At, string? From, string To, bool Succeeded, string Message);
 
