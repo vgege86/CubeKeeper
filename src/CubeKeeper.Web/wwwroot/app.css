@@ -377,3 +377,8 @@ a.user:hover { text-decoration: underline; }
 .selftest-steps .badge { min-width: 3.5rem; text-align: center; margin-right: 0.4rem; }
 .selftest-report { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 .selftest-last { margin: 0 0 1rem; }
+
+/* Semilla de cada mundo */
+.seed { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-top: 0.2rem; color: var(--muted); }
+.seed code { color: var(--text, inherit); user-select: all; word-break: break-all; }
+.btn-mini { padding: 0.1rem 0.5rem; font-size: 0.8rem; }

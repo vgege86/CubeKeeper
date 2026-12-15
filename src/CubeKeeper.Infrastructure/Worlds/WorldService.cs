@@ -11,7 +11,8 @@ using Microsoft.Extensions.Logging;
 
 namespace CubeKeeper.Infrastructure.Worlds;
 
-public sealed record WorldInfo(string Name, string? DisplayName, long Size, DateTimeOffset LastModified, bool IsActive)
+/// <param name="Seed">Semilla del mundo (de level.dat), o null si todavía no existe o no se puede leer.</param>
+public sealed record WorldInfo(string Name, string? DisplayName, long Size, DateTimeOffset LastModified, bool IsActive, long? Seed = null)
 {
     public bool IsTestWorld => Name == WorldService.TestWorldName;
 }
@@ -91,7 +92,8 @@ public sealed class WorldService(
                 string.IsNullOrEmpty(display) || display == name ? null : display,
                 files.Sum(f => f.Length),
                 files.Count == 0 ? Directory.GetLastWriteTimeUtc(dir) : files.Max(f => f.LastWriteTimeUtc),
-                string.Equals(name, active, StringComparison.Ordinal)));
+                string.Equals(name, active, StringComparison.Ordinal),
+                await ReadSeedAsync(dir, ct).ConfigureAwait(false)));
         }
         // Puede que level-name apunte a un mundo que aún no existe (se crea al arrancar).
         if (!result.Any(w => w.IsActive))
@@ -99,6 +101,23 @@ public sealed class WorldService(
             result.Add(new WorldInfo(active, "se creará al arrancar el servidor", 0, time.GetUtcNow(), true));
         }
         return result.OrderByDescending(w => w.IsActive).ThenBy(w => w.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static async Task<long?> ReadSeedAsync(string dir, CancellationToken ct)
+    {
+        var file = new FileInfo(Path.Combine(dir, "level.dat"));
+        if (!file.Exists || file.Length > 1024 * 1024)
+        {
+            return null;
+        }
+        try
+        {
+            return LevelDat.TryReadSeed(await File.ReadAllBytesAsync(file.FullName, ct).ConfigureAwait(false));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return null; // el servidor lo está escribiendo justo ahora: se verá en la próxima recarga
+        }
     }
 
     /// <summary>Cambia el mundo activo: copia del actual, level-name nuevo y reinicio si estaba en marcha.</summary>

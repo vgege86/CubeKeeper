@@ -617,3 +617,17 @@ test('Comprobar funciones: en el mundo de pruebas, con un jugador dentro, todo s
   await page.click(`button:has-text("Volver a «${vuelta}»")`);
   await expect(page.locator('.alert-ok')).toContainText(`De vuelta en «${vuelta}»`);
 });
+
+test('Mundos: se ve la semilla de cada mundo y se copia con un botón', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await login(page, ADMIN);
+  await page.goto('/mundos');
+  await interactive(page);
+  // El servidor simulado crea «Bedrock level» con esta semilla al arrancar (como BDS con level-seed vacío).
+  const fila = page.locator('tbody tr', { hasText: 'Bedrock level' });
+  await expect(fila.locator('.seed code')).toHaveText('-4172144997902289642');
+  await fila.locator('.seed button:has-text("Copiar")').click();
+  await expect(fila.locator('.seed button')).toHaveText('Copiada');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('-4172144997902289642');
+  await expect(fila.locator('.seed button')).toHaveText('Copiar', { timeout: 5_000 });
+});

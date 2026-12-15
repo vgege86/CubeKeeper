@@ -25,6 +25,7 @@ static void Log(string message, string level = "INFO") =>
 var port = 19132;
 var maxPlayers = 10;
 var levelName = "Bedrock level";
+string levelSeed = "";
 var allowListOn = false;
 var rules = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
 {
@@ -58,6 +59,9 @@ if (File.Exists("server.properties"))
                 break;
             case "level-name":
                 levelName = value;
+                break;
+            case "level-seed":
+                levelSeed = value;
                 break;
             case "allow-list":
                 allowListOn = value == "true";
@@ -105,7 +109,9 @@ var worldDir = Path.Combine("worlds", levelName);
 if (!Directory.Exists(worldDir))
 {
     Directory.CreateDirectory(Path.Combine(worldDir, "db"));
-    File.WriteAllText(Path.Combine(worldDir, "level.dat"), "fake level " + new string('x', 100));
+    // Como BDS: la semilla de level-seed (un número tal cual; un texto, convertido en número) o una fija si está vacía.
+    var seed = long.TryParse(levelSeed, out var n) ? n : levelSeed.Length > 0 ? levelSeed.GetHashCode(StringComparison.Ordinal) : -4172144997902289642L;
+    File.WriteAllBytes(Path.Combine(worldDir, "level.dat"), LevelDatWithSeed(seed));
     File.WriteAllText(Path.Combine(worldDir, "levelname.txt"), levelName);
     File.WriteAllText(Path.Combine(worldDir, "db", "CURRENT"), "MANIFEST-000001\n");
     File.WriteAllText(Path.Combine(worldDir, "db", "000005.ldb"), new string('d', 4096));
@@ -413,3 +419,28 @@ while ((input = Console.ReadLine()) is not null)
 }
 
 return 0;
+
+// level.dat de verdad en lo mínimo: cabecera de 8 bytes y un compuesto NBT little-endian con RandomSeed.
+static byte[] LevelDatWithSeed(long seed)
+{
+    using var nbt = new MemoryStream();
+    using (var w = new BinaryWriter(nbt, System.Text.Encoding.UTF8, leaveOpen: true))
+    {
+        w.Write((byte)10);
+        w.Write((short)0);
+        w.Write((byte)4);
+        var name = System.Text.Encoding.UTF8.GetBytes("RandomSeed");
+        w.Write((short)name.Length);
+        w.Write(name);
+        w.Write(seed);
+        w.Write((byte)0);
+    }
+    using var file = new MemoryStream();
+    using (var w = new BinaryWriter(file))
+    {
+        w.Write(10); // versión del formato
+        w.Write((int)nbt.Length);
+        w.Write(nbt.ToArray());
+    }
+    return file.ToArray();
+}

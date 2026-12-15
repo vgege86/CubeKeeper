@@ -122,6 +122,10 @@ llenarla.
 Crear, cambiar, importar (`.mcworld`), descargar y borrar mundos. Cambiar o borrar hace antes una copia del mundo
 activo.
 
+Debajo del nombre de cada mundo sale su **semilla** (leída de su `level.dat`) con un botón **Copiar**, para crear el
+mismo mundo en otro sitio (en la consola o el móvil, o en **Crear un mundo**) o buscarlo en un mapa de semillas. Un
+mundo que aún no se ha creado (porque el servidor no ha arrancado con él) no tiene semilla todavía.
+
 ### Mundo de pruebas
 
 **Ir al mundo de pruebas** cambia a un mundo plano en creativo (`CubeKeeper pruebas`) para probar construcciones y
