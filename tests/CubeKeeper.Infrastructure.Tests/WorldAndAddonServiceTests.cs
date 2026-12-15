@@ -51,6 +51,44 @@ public class WorldAndAddonServiceTests
         $$"""{"format_version":2,"header":{"name":"{{name}}","uuid":"{{uuid}}","version":{{version}}},"modules":[{"type":"{{type}}","uuid":"{{Guid.NewGuid()}}","version":[1,0,0]}]}""";
 
     [Fact]
+    public async Task Lists_the_seed_of_each_world_when_level_dat_has_it()
+    {
+        await using var f = new SupervisorFixture();
+        var (worlds, _, _) = Create(f);
+        MakeWorld(f, "Bedrock level");
+        MakeWorld(f, "Casa");
+        File.WriteAllBytes(Path.Combine(f.Paths.Server, "worlds", "Casa", "level.dat"), LevelDatWithSeed(-4172144997902289642L));
+
+        var list = await worlds.ListAsync();
+        Assert.Equal(-4172144997902289642L, list.Single(w => w.Name == "Casa").Seed);
+        Assert.Null(list.Single(w => w.Name == "Bedrock level").Seed); // level.dat que no es NBT: sin semilla, sin fallar
+    }
+
+    private static byte[] LevelDatWithSeed(long seed)
+    {
+        using var nbt = new MemoryStream();
+        using (var w = new BinaryWriter(nbt, System.Text.Encoding.UTF8, leaveOpen: true))
+        {
+            w.Write((byte)10);
+            w.Write((short)0);
+            w.Write((byte)4);
+            var name = System.Text.Encoding.UTF8.GetBytes("RandomSeed");
+            w.Write((short)name.Length);
+            w.Write(name);
+            w.Write(seed);
+            w.Write((byte)0);
+        }
+        using var file = new MemoryStream();
+        using (var w = new BinaryWriter(file))
+        {
+            w.Write(10);
+            w.Write((int)nbt.Length);
+            w.Write(nbt.ToArray());
+        }
+        return file.ToArray();
+    }
+
+    [Fact]
     public async Task Import_mcworld_with_subfolder_uses_levelname_and_can_activate()
     {
         await using var f = new SupervisorFixture();

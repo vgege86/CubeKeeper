@@ -17,6 +17,14 @@ Instalación: [TRUENAS.md](TRUENAS.md) · Uso: [USO.md](USO.md) · Problemas: [P
 | 4 | Antes de comprobar, en el **Panel** | Aviso «no se han comprobado nunca»; tras comprobar sin fallos, desaparece |
 | 5 | Tras la próxima actualización de BDS | Aviso en el Panel y en el móvil «Vuelve a comprobar las funciones» (solo uno por versión) |
 
+## Semilla de cada mundo
+
+| # | Prueba | Resultado esperado |
+|---|---|---|
+| 1 | **Mundos**: mirar la semilla del mundo activo y compararla con la del juego (Ajustes del mundo → Semilla, o `/seed` con trucos) | Es la misma |
+| 2 | **Copiar** desde el móvil y desde el ordenador (por la dirección del NAS, sin HTTPS) y pegarla en una nota | Pega la semilla entera, con el signo menos si lo tiene |
+| 3 | Un mundo importado o descargado de Realms | También sale su semilla |
+
 ## Avisos de recursos
 
 | # | Prueba | Resultado esperado |

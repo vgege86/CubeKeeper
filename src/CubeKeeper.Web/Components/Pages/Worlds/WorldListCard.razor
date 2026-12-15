@@ -16,6 +16,14 @@
                         @if (w.IsActive) {<span class="badge badge-ok small-badge">activo</span>}
                         @if (w.IsTestWorld) {<span class="badge badge-busy small-badge">pruebas</span>}
                         @if (w.DisplayName is not null) {<div class="muted small">@w.DisplayName</div>}
+                        @if (w.Seed is { } seed)
+                        {
+                            var text = seed.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                            <div class="seed small">
+                                Semilla: <code>@text</code>
+                                <button type="button" class="btn btn-ghost btn-mini" data-copy="@text" aria-label="@($"Copiar la semilla de {w.Name}")">Copiar</button>
+                            </div>
+                        }
                     </td>
                     <td>@(w.Size > 0 ? Format.Size(w.Size) : "—")</td>
                     <td>@(w.Size > 0 ? Format.When(w.LastModified, Time) : "—")</td>
